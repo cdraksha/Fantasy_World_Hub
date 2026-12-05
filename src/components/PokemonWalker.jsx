@@ -2127,9 +2127,14 @@ const OVERALL_STATS = [
   // ── steps ──
   { id: 'totalWalked', group: 'Steps', label: 'Total Walked', get: c =>
       ({ value: fmtNum(c.state.totalStepsWalked || 0), sub: c.steps.length ? `since ${shortDate(c.steps[0].date)}` : '' }) },
-  { id: 'bestDay', group: 'Steps', label: 'Highest Day', get: c => {
+  { id: 'bestDay', group: 'Steps', label: 'Highest Day',
+    get: c => {
       const e = maxBy(c.steps, x => x.steps);
-      return e && { value: fmtNum(e.steps), sub: shortDate(e.date) }; } },
+      return e && { value: fmtNum(e.steps), sub: shortDate(e.date) }; },
+    // any stat with a `top` gets an info dot on its home box
+    topTitle: 'Top 10 Days',
+    top: c => [...c.steps].sort((a, b) => b.steps - a.steps).slice(0, 10)
+      .map(e => ({ date: e.date, value: fmtFull(e.steps), note: e.steps >= 10000 ? '10K' : '' })) },
   { id: 'worstDay', group: 'Steps', label: 'Lowest Day', get: c => {
       const e = minBy(c.steps, x => x.steps);
       return e && { value: fmtNum(e.steps), sub: shortDate(e.date) }; } },
@@ -3590,6 +3595,7 @@ export default function PokemonWalker({ onStop }) {
   const [showStatPicker, setShowStatPicker] = useState(false);
   const [statGroup, setStatGroup] = useState('All');   // group filter inside the stats popup
   const [openBadgePanel, setOpenBadgePanel] = useState(null);
+  const [topStat, setTopStat] = useState(null);           // stat id whose breakdown is open
   const [badgeReveal, setBadgeReveal] = useState(null);   // {key, month, cards}
   const [claimingBadge, setClaimingBadge] = useState(null);
   const [distanceInput, setDistanceInput] = useState('');
@@ -6007,6 +6013,34 @@ export default function PokemonWalker({ onStop }) {
           <button className="pw-pack-warning-dismiss" onClick={() => setStepsWarning(false)}>✕</button>
         </div>
       )}
+      {topStat && (() => {
+        const st = statById(topStat);
+        const rows = st?.top ? st.top(statsContext(appState)) : [];
+        return (
+          <div className="pw-popup-overlay" onClick={() => setTopStat(null)}>
+            <div className="tt-modal" onClick={e => e.stopPropagation()}>
+              <div className="tt-header">
+                <span className="tt-title">{st?.topTitle || st?.label}</span>
+                <button className="tt-close" onClick={() => setTopStat(null)}>✕</button>
+              </div>
+              {rows.length === 0 ? (
+                <div className="sh-empty">Nothing logged yet.</div>
+              ) : (
+                <div className="tt-list">
+                  {rows.map((r, i) => (
+                    <div className={`tt-row${i === 0 ? ' tt-row-first' : ''}`} key={r.date}>
+                      <span className="tt-rank">{i + 1}</span>
+                      <span className="tt-val">{r.value}</span>
+                      {r.note && <span className="tt-note">{r.note}</span>}
+                      <span className="tt-date">{fmtDMY(r.date)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
       {showStatPicker && (() => {
         const ctx = statsContext(appState);
         const chosen = appState.homeStats || HOME_STATS_DEFAULT;
@@ -6212,6 +6246,13 @@ export default function PokemonWalker({ onStop }) {
                           if (!st) return null;
                           return (
                             <div className="pw-stat-box-sm" key={id}>
+                              {st.top && out && (
+                                <button
+                                  className="pw-stat-info"
+                                  title={st.topTitle || 'Breakdown'}
+                                  onClick={() => setTopStat(id)}
+                                >i</button>
+                              )}
                               <span className="pw-stat-box-val">{out ? out.value : '—'}</span>
                               <span className="pw-stat-box-label">{st.label}</span>
                               {out?.sub && <span className="pw-stat-box-sub">{out.sub}</span>}
