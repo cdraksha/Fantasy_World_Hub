@@ -3596,6 +3596,8 @@ export default function PokemonWalker({ onStop }) {
   const [statGroup, setStatGroup] = useState('All');   // group filter inside the stats popup
   const [openBadgePanel, setOpenBadgePanel] = useState(null);
   const [topStat, setTopStat] = useState(null);           // stat id whose breakdown is open
+  const [vaultTab, setVaultTab] = useState('ladder');     // 'ladder' = free rungs, 'shop' = priced
+  const [shopAffordable, setShopAffordable] = useState(false);
   const [badgeReveal, setBadgeReveal] = useState(null);   // {key, month, cards}
   const [claimingBadge, setClaimingBadge] = useState(null);
   const [distanceInput, setDistanceInput] = useState('');
@@ -6552,7 +6554,7 @@ export default function PokemonWalker({ onStop }) {
                                   <th className="ms-th ms-th-name">Name</th>
                                   <th className="ms-th">Region</th>
                                   <th className="ms-th">Reward</th>
-                                  <th className="ms-th ms-th-right">Steps</th>
+                                  <th className="ms-th ms-th-right">Vault needed</th>
                                   <th className="ms-th ms-th-right">Status</th>
                                 </tr>
                               </thead>
@@ -6584,6 +6586,32 @@ export default function PokemonWalker({ onStop }) {
                         };
                         return (
                           <>
+                            {/* Two different numbers were sharing one column: the rungs below
+                                are balances to reach and cost nothing, the shop's are prices
+                                that come out of the vault. Separating them is the only way the
+                                ranges stop looking out of order — they genuinely overlap. */}
+                            <div className="vt-tabs">
+                              <button
+                                className={`vt-tab${vaultTab === 'ladder' ? ' vt-tab-on' : ''}`}
+                                onClick={() => setVaultTab('ladder')}
+                              >
+                                <span className="vt-tab-name">Milestones</span>
+                                <span className="vt-tab-sub">free · reach a balance</span>
+                              </button>
+                              <button
+                                className={`vt-tab${vaultTab === 'shop' ? ' vt-tab-on' : ''}`}
+                                onClick={() => setVaultTab('shop')}
+                              >
+                                <span className="vt-tab-name">Shop</span>
+                                <span className="vt-tab-sub">spends your vault</span>
+                              </button>
+                            </div>
+
+                            {vaultTab === 'ladder' && (
+                              <>
+                                <div className="vt-note">
+                                  Reaching the balance is enough — claiming one of these costs nothing.
+                                </div>
                             <div className="ms-section">
                               <div className="ms-section-header">
                                 <span>Starters</span>
@@ -6632,45 +6660,76 @@ export default function PokemonWalker({ onStop }) {
                                 (ms) => handleClaimVaultMilestone(ms)
                               )}
                             </div>
-                            <div className="ms-section">
-                              <div className="ms-section-header">
-                                <span>Legendary & Mythical</span>
-                                <span className="ms-header-sub">Direct Pokémon unlock · costs vault steps</span>
-                              </div>
-                              {(() => {
-                              // claimed ones drop off, the same way every other milestone
-                              // table here behaves — the Pokémon is in the collection now
-                              const legLeft = LEGENDARY_MILESTONES.filter(
-                                m => !(appState.claimedVaultMilestones || []).includes(`legendary:${m.steps}`)
-                              );
-                              if (legLeft.length === 0) return <div className="sh-empty">All claimed.</div>;
+                              </>
+                            )}
+
+                            {vaultTab === 'shop' && (() => {
+                              const legLeft = LEGENDARY_MILESTONES
+                                .filter(m => !claimed.has(`legendary:${m.steps}`))
+                                .sort((a, b) => a.steps - b.steps);
+                              const afford = legLeft.filter(m => vault >= m.steps);
+                              const shown = shopAffordable ? afford : legLeft;
                               return (
-                              <table className="ms-table">
-                                <tbody>
-                                  {legLeft.map(m => {
-                                    const unlocked = (appState.stepVault || 0) >= m.steps;
-                                    return (
-                                      <tr className={`ms-row${unlocked ? ' ms-ready' : ' ms-locked'}`} key={m.steps}>
-                                        <td className="ms-td ms-td-name">
-                                          <div className="ms-name">{m.name}</div>
-                                          <div className="ms-team">{m.classification}</div>
-                                        </td>
-                                        <td className="ms-td ms-td-region">{getRegion(m.dexId)}</td>
-                                        <td className="ms-td ms-td-reward">1× Direct unlock</td>
-                                        <td className="ms-td ms-td-steps">{m.steps.toLocaleString()}</td>
-                                        <td className="ms-td ms-td-action">
-                                          {unlocked
-                                            ? <button className="ms-claim-btn" onClick={() => handleClaimLegendaryMilestone(m)}>Claim</button>
-                                            : <span className="ms-need">{(m.steps - (appState.stepVault || 0)).toLocaleString()} left</span>}
-                                        </td>
-                                      </tr>
-                                    );
-                                  })}
-                                </tbody>
-                              </table>
+                                <>
+                                  <div className="vt-bal">
+                                    <span className="vt-bal-k">Balance</span>
+                                    <span className="vt-bal-v">{fmtFull(vault)}</span>
+                                    <span className="vt-bal-s">
+                                      {afford.length} of {legLeft.length} affordable
+                                    </span>
+                                    <button
+                                      className={`vt-filter${shopAffordable ? ' vt-filter-on' : ''}`}
+                                      onClick={() => setShopAffordable(v => !v)}
+                                    >
+                                      {shopAffordable ? 'show all' : 'affordable only'}
+                                    </button>
+                                  </div>
+                                  <div className="vt-note">
+                                    Every claim here is <b>deducted</b> from the vault, so these are prices, not rungs.
+                                  </div>
+                                  <div className="ms-section">
+                                    {shown.length === 0 ? (
+                                      <div className="sh-empty">
+                                        {legLeft.length === 0 ? 'All claimed.' : `Nothing affordable yet — the cheapest is ${fmtFull(legLeft[0].steps)}.`}
+                                      </div>
+                                    ) : (
+                                      <table className="ms-table">
+                                        <thead>
+                                          <tr className="ms-thead-row">
+                                            <th className="ms-th ms-th-name">Name</th>
+                                            <th className="ms-th">Region</th>
+                                            <th className="ms-th">Reward</th>
+                                            <th className="ms-th ms-th-right">Price</th>
+                                            <th className="ms-th ms-th-right">Status</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>
+                                          {shown.map(m => {
+                                            const unlocked = vault >= m.steps;
+                                            return (
+                                              <tr className={`ms-row${unlocked ? ' ms-ready' : ' ms-locked'}`} key={m.steps}>
+                                                <td className="ms-td ms-td-name">
+                                                  <div className="ms-name">{m.name}</div>
+                                                  <div className="ms-team">{m.classification}</div>
+                                                </td>
+                                                <td className="ms-td ms-td-region">{getRegion(m.dexId)}</td>
+                                                <td className="ms-td ms-td-reward">1× Direct unlock</td>
+                                                <td className="ms-td ms-td-steps">{fmtFull(m.steps)}</td>
+                                                <td className="ms-td ms-td-action">
+                                                  {unlocked
+                                                    ? <button className="ms-claim-btn" onClick={() => handleClaimLegendaryMilestone(m)}>Buy</button>
+                                                    : <span className="ms-need">{fmtFull(m.steps - vault)} short</span>}
+                                                </td>
+                                              </tr>
+                                            );
+                                          })}
+                                        </tbody>
+                                      </table>
+                                    )}
+                                  </div>
+                                </>
                               );
-                              })()}
-                            </div>
+                            })()}
                           </>
                         );
                       })()}
