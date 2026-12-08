@@ -3655,7 +3655,6 @@ export default function PokemonWalker({ onStop }) {
   const [openBadgePanel, setOpenBadgePanel] = useState(null);
   const [topStat, setTopStat] = useState(null);           // stat id whose breakdown is open
   const [vaultTab, setVaultTab] = useState('ladder');     // 'ladder' = free rungs, 'exchange' = priced
-  const [exchangeAffordable, setExchangeAffordable] = useState(false);
   const [badgeReveal, setBadgeReveal] = useState(null);   // {key, month, cards}
   const [claimingBadge, setClaimingBadge] = useState(null);
   const [distanceInput, setDistanceInput] = useState('');
@@ -6701,9 +6700,6 @@ export default function PokemonWalker({ onStop }) {
 
                             {vaultTab === 'ladder' && (
                               <>
-                                <div className="vt-note">
-                                  Reaching the step count is enough — claiming one of these spends nothing.
-                                </div>
                             <div className="ms-section">
                               <div className="ms-section-header">
                                 <span>Starters</span>
@@ -6776,29 +6772,12 @@ export default function PokemonWalker({ onStop }) {
                                   region: m.region, sub: m.method,
                                   title: m.where, claim: () => handleClaimNonwild(m),
                                 }));
-                              const legAll = [...nonLeft, ...legLeft].sort((a, b) => a.steps - b.steps);
-                              const afford = legAll.filter(m => vault >= m.steps);
-                              const shown = exchangeAffordable ? afford : legAll;
-                              const legLeftCount = legAll.length;
+                              const shown = [...nonLeft, ...legLeft].sort((a, b) => a.steps - b.steps);
                               return (
                                 <>
-                                  <div className="vt-note">
-                                    <span>
-                                      Claiming one of these <b>spends</b> the steps, so the balance drops.
-                                      Everything on the Trainers tab is free once you reach it.
-                                    </span>
-                                    <button
-                                      className={`vt-filter${exchangeAffordable ? ' vt-filter-on' : ''}`}
-                                      onClick={() => setExchangeAffordable(v => !v)}
-                                    >
-                                      {exchangeAffordable ? 'show all' : `claimable now · ${afford.length}`}
-                                    </button>
-                                  </div>
                                   <div className="ms-section">
                                     {shown.length === 0 ? (
-                                      <div className="sh-empty">
-                                        {legAll.length === 0 ? 'All claimed.' : `Nothing affordable yet — the cheapest is ${fmtFull(legAll[0].steps)}.`}
-                                      </div>
+                                      <div className="sh-empty">All claimed.</div>
                                     ) : (
                                       <table className="ms-table">
                                         <thead>

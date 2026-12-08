@@ -7365,36 +7365,6 @@
 .vt-tab-on .vt-tab-name { color: #FFCB05; }
 .vt-tab-on .vt-tab-sub { color: #9ca8bd; }
 
-.vt-note {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 8px;
-  color: #8b8578;
-  line-height: 1.5;
-  margin-bottom: 6px;
-}
-.vt-note b { color: #b45309; font-weight: 800; }
-
-.vt-filter {
-  margin-left: auto;
-  flex-shrink: 0;
-  background: #fff;
-  border: 1.5px solid #ddd8cc;
-  border-radius: 20px;
-  padding: 2px 9px;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 8px;
-  font-weight: 800;
-  color: #6b7280;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.vt-filter:hover { border-color: #b0a99a; }
-.vt-filter-on { background: #1a1a2e; border-color: #1a1a2e; color: #FFCB05; }
-
-/* reward tier chips, shared by both vault tabs */
 .vt-tier {
   display: inline-block;
   font-family: 'JetBrains Mono', monospace;
