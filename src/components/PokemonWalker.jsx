@@ -886,6 +886,64 @@ const POOLS = {
 };
 
 // Legendary & Mythical Pokémon unlocked as direct rewards at cumulative step milestones
+// Pokémon the games hand you rather than letting you catch: starters already
+// covered by the Starters ladder are excluded, as are the three legendaries
+// the shop already sells. Prices run 10,000-96,538, slotting in below the
+// legendaries so the Shop reads as one ascending list. Tier is set by base
+// stat total, with the break at the natural 330/350 gap in the data.
+// Every dexId here was resolved against PokeAPI, not transcribed.
+const NONWILD_MILESTONES = [
+  { steps: 10000, dexId: 872, name: 'Snom',        tier: 'common',  region: 'Paldea', method: 'NPC trade', where: 'Scarlet/Violet DLC: NPC trade in Cortondo' },
+  { steps: 11154, dexId: 129, name: 'Magikarp',    tier: 'common',  region: 'Kanto', method: 'Purchased', where: 'Red/Blue: salesman on Route 4' },
+  { steps: 12308, dexId: 440, name: 'Happiny',     tier: 'common',  region: 'Sinnoh', method: 'Gift egg', where: 'Diamond/Pearl/Platinum: received as an egg from an NPC' },
+  { steps: 13462, dexId: 848, name: 'Toxel',       tier: 'common',  region: 'Galar', method: 'Gift', where: 'Sword/Shield: gift from Pokemon Breeder on Route 5' },
+  { steps: 14615, dexId: 175, name: 'Togepi',      tier: 'common',  region: 'Johto', method: 'Gift egg', where: 'Gold/Silver/Crystal: Egg from Elm\'s aide' },
+  { steps: 15769, dexId: 360, name: 'Wynaut',      tier: 'common',  region: 'Hoenn', method: 'Gift egg', where: 'Ruby/Sapphire/Emerald: hot-springs egg' },
+  { steps: 16923, dexId:  29, name: 'Nidoran♀',    tier: 'common',  region: 'Kanto', method: 'NPC trade', where: 'Red/Blue: NPC trade on Underground Path' },
+  { steps: 18077, dexId: 307, name: 'Meditite',    tier: 'common',  region: 'Paldea', method: 'NPC trade', where: 'Scarlet/Violet: League Club trade (Dendra)' },
+  { steps: 19231, dexId: 447, name: 'Riolu',       tier: 'common',  region: 'Sinnoh', method: 'Gift egg', where: 'Diamond/Pearl/Platinum: Riley\'s egg on Iron Island' },
+  { steps: 20385, dexId:  52, name: 'Meowth',      tier: 'common',  region: 'Paldea', method: 'NPC gift', where: 'Scarlet/Violet: Salvatore\'s reward' },
+  { steps: 21538, dexId:  37, name: 'Vulpix',      tier: 'common',  region: 'Hisui', method: 'Gift', where: 'Legends: Arceus: Keaka\'s reward' },
+  { steps: 22692, dexId: 374, name: 'Beldum',      tier: 'common',  region: 'Hoenn', method: 'NPC gift', where: 'Ruby/Sapphire/Emerald: Steven\'s house after Hall of Fame' },
+  { steps: 23846, dexId: 147, name: 'Dratini',     tier: 'common',  region: 'Kanto / Johto', method: 'Purchased / gift', where: 'Red/Blue: Celadon Game Corner prize; Dragon\'s Den gift in Johto remakes' },
+  { steps: 25000, dexId: 209, name: 'Snubbull',    tier: 'common',  region: 'Paldea', method: 'NPC trade', where: 'Scarlet/Violet DLC: League Club trade (Lacey)' },
+  { steps: 55000, dexId:  25, name: 'Pikachu',     tier: 'common',  region: 'Kanto / Galar', method: 'Starter / gift', where: 'Yellow: starter; Sword/Shield: save-data gift' },
+  { steps: 58462, dexId: 133, name: 'Eevee',       tier: 'common',  region: 'Kanto', method: 'Gift / NPC trade', where: 'Red/Blue: Celadon Mansion gift; later NPC gifts and trades' },
+  { steps: 59615, dexId:  86, name: 'Seel',        tier: 'common',  region: 'Kanto', method: 'NPC trade', where: 'Red/Blue: NPC trade at Cinnabar Lab' },
+  { steps: 60769, dexId: 570, name: 'Zorua',       tier: 'common',  region: 'Unova', method: 'Gift', where: 'Black/White: received from N in Driftveil City' },
+  { steps: 61923, dexId: 408, name: 'Cranidos',    tier: 'rare', region: 'Sinnoh', method: 'Fossil revival', where: 'Diamond/Pearl/Platinum: Skull Fossil revival' },
+  { steps: 63077, dexId: 410, name: 'Shieldon',    tier: 'rare', region: 'Sinnoh', method: 'Fossil revival', where: 'Diamond/Pearl/Platinum: Armor Fossil revival' },
+  { steps: 64231, dexId: 347, name: 'Anorith',     tier: 'rare', region: 'Hoenn', method: 'Fossil revival', where: 'Ruby/Sapphire/Emerald: Claw Fossil revived at Devon Corp.' },
+  { steps: 65385, dexId: 140, name: 'Kabuto',      tier: 'rare', region: 'Kanto', method: 'Fossil revival', where: 'Red/Blue: Dome Fossil revived at Cinnabar Lab' },
+  { steps: 66538, dexId: 345, name: 'Lileep',      tier: 'rare', region: 'Hoenn', method: 'Fossil revival', where: 'Ruby/Sapphire/Emerald: Root Fossil revived at Devon Corp.' },
+  { steps: 67692, dexId: 138, name: 'Omanyte',     tier: 'rare', region: 'Kanto', method: 'Fossil revival', where: 'Red/Blue: Helix Fossil revived at Cinnabar Lab' },
+  { steps: 68846, dexId: 564, name: 'Tirtouga',    tier: 'rare', region: 'Unova', method: 'Fossil revival', where: 'Black/White: Cover Fossil revival' },
+  { steps: 70000, dexId: 636, name: 'Larvesta',    tier: 'rare', region: 'Unova', method: 'Gift egg', where: 'Black/White: egg from a Pokemon Ranger on Route 18' },
+  { steps: 71154, dexId: 698, name: 'Amaura',      tier: 'rare', region: 'Kalos', method: 'Fossil revival', where: 'X/Y: Sail Fossil revival' },
+  { steps: 72308, dexId: 696, name: 'Tyrunt',      tier: 'rare', region: 'Kalos', method: 'Fossil revival', where: 'X/Y: Jaw Fossil revival' },
+  { steps: 73462, dexId:  83, name: 'Farfetch\'d',  tier: 'rare', region: 'Kanto', method: 'NPC trade', where: 'Red/Blue: NPC trade in Vermilion City' },
+  { steps: 74615, dexId: 108, name: 'Lickitung',   tier: 'rare', region: 'Kanto', method: 'NPC trade', where: 'Red/Blue: NPC trade on Route 18' },
+  { steps: 75769, dexId:  95, name: 'Onix',        tier: 'rare', region: 'Johto', method: 'NPC trade', where: 'Gold/Silver/Crystal: NPC trade in Violet City' },
+  { steps: 76923, dexId: 446, name: 'Munchlax',    tier: 'rare', region: 'Paldea / Kitakami', method: 'Gift', where: 'Scarlet/Violet DLC: gift at Kitakami Hall' },
+  { steps: 78077, dexId: 566, name: 'Archen',      tier: 'rare', region: 'Unova', method: 'Fossil revival', where: 'Black/White: Plume Fossil revival' },
+  { steps: 79231, dexId: 351, name: 'Castform',    tier: 'rare', region: 'Hoenn', method: 'Gift', where: 'Ruby/Sapphire/Emerald: Weather Institute scientist gift' },
+  { steps: 80385, dexId: 803, name: 'Poipole',     tier: 'rare', region: 'Alola', method: 'Gift', where: 'Ultra Sun/Ultra Moon: gift from the Ultra Recon Squad' },
+  { steps: 81538, dexId: 114, name: 'Tangela',     tier: 'rare', region: 'Kanto', method: 'NPC trade', where: 'Red/Blue: NPC trade at Cinnabar Lab' },
+  { steps: 82692, dexId: 107, name: 'Hitmonchan',  tier: 'rare', region: 'Kanto', method: 'Gift', where: 'Red/Blue: Fighting Dojo reward (choose one)' },
+  { steps: 83846, dexId: 106, name: 'Hitmonlee',   tier: 'rare', region: 'Kanto', method: 'Gift', where: 'Red/Blue: Fighting Dojo reward (choose one)' },
+  { steps: 85000, dexId: 124, name: 'Jynx',        tier: 'rare', region: 'Kanto', method: 'NPC trade', where: 'Red/Blue: NPC trade in Cerulean City' },
+  { steps: 86154, dexId: 122, name: 'Mr. Mime',    tier: 'rare', region: 'Kanto', method: 'NPC trade', where: 'Red/Blue: NPC trade on Route 2' },
+  { steps: 87308, dexId: 101, name: 'Electrode',   tier: 'rare', region: 'Kanto', method: 'NPC trade', where: 'Red/Blue: NPC trade at Cinnabar Lab' },
+  { steps: 88462, dexId: 883, name: 'Arctovish',   tier: 'rare', region: 'Galar', method: 'Fossil assembly', where: 'Sword/Shield: fossil combination by Cara Liss' },
+  { steps: 89615, dexId: 881, name: 'Arctozolt',   tier: 'rare', region: 'Galar', method: 'Fossil assembly', where: 'Sword/Shield: fossil combination by Cara Liss' },
+  { steps: 90769, dexId: 882, name: 'Dracovish',   tier: 'rare', region: 'Galar', method: 'Fossil assembly', where: 'Sword/Shield: fossil combination by Cara Liss' },
+  { steps: 91923, dexId: 880, name: 'Dracozolt',   tier: 'rare', region: 'Galar', method: 'Fossil assembly', where: 'Sword/Shield: fossil combination by Cara Liss' },
+  { steps: 93077, dexId: 142, name: 'Aerodactyl',  tier: 'rare', region: 'Kanto', method: 'Fossil revival', where: 'Red/Blue: Old Amber revived at Cinnabar Lab' },
+  { steps: 94231, dexId: 448, name: 'Lucario',     tier: 'rare', region: 'Kalos', method: 'Gift', where: 'X/Y: Korrina\'s gift at the Tower of Mastery' },
+  { steps: 95385, dexId: 772, name: 'Type: Null',  tier: 'rare', region: 'Alola / Galar', method: 'Gift', where: 'Sun/Moon: Aether Paradise gift; Sword/Shield: Battle Tower gift' },
+  { steps: 96538, dexId: 131, name: 'Lapras',      tier: 'rare', region: 'Kanto', method: 'Gift', where: 'Red/Blue: Silph Co. employee gift' },
+];
+
 const LEGENDARY_MILESTONES = [
   { steps: 100000, dexId: 489, name: 'Phione',       classification: 'Mythical'   },
   { steps: 102200, dexId: 808, name: 'Meltan',        classification: 'Mythical'   },
@@ -3942,6 +4000,35 @@ export default function PokemonWalker({ onStop }) {
     finally { claimingMilestonesRef.current.delete(milestoneKey); }
   }, [appState?.stepVault, appState?.claimedVaultMilestones]);
 
+  // Same purchase as a legendary, but the Pokémon lands at its own tier
+  // rather than always epic, so a Magikarp files under common.
+  const handleBuyNonwild = useCallback(async (ms) => {
+    const milestoneKey = `nonwild:${ms.dexId}`;
+    if ((appState.stepVault || 0) < ms.steps) return;
+    if ((appState.claimedVaultMilestones || []).includes(milestoneKey)) return;
+    if (claimingMilestonesRef.current.has(milestoneKey)) return;
+    claimingMilestonesRef.current.add(milestoneKey);
+    try {
+      const poke = await fetchPokemonById(ms.dexId);
+      setAppState(prev => {
+        // re-check against live state, not the stale closure above
+        if ((prev.stepVault || 0) < ms.steps) return prev;
+        if ((prev.claimedVaultMilestones || []).includes(milestoneKey)) return prev;
+        return {
+          ...prev,
+          stepVault: (prev.stepVault || 0) - ms.steps,
+          pokemon: [...prev.pokemon, { uid: makeUID(), ...poke, packTier: ms.tier, buddySteps: 0, caughtDate: todayString(), onTeam: false, count: 1 }],
+          caughtDex: [...new Set([...(prev.caughtDex || []), poke.dexId])],
+          claimedVaultMilestones: [...(prev.claimedVaultMilestones || []), milestoneKey],
+          challengeLog: [{ date: todayString(), type: 'milestone', tier: ms.tier, outcome: `Vault shop ${ms.steps.toLocaleString()} steps: ${poke.name} bought!` }, ...(prev.challengeLog || [])],
+        };
+      });
+      setDeltaFlash(`${poke.name} bought!`);
+      setTimeout(() => setDeltaFlash(null), 4000);
+    } catch { /* silently fail */ }
+    finally { claimingMilestonesRef.current.delete(milestoneKey); }
+  }, [appState?.stepVault, appState?.claimedVaultMilestones]);
+
   // ─── Check achievements ─────────────────────────────────────────────
   const checkAchievements = useCallback((state) => {
     const ach = { ...state.achievements };
@@ -6569,7 +6656,12 @@ export default function PokemonWalker({ onStop }) {
                                         {ms.type && <div className="ms-team">{ms.type}</div>}
                                       </td>
                                       <td className="ms-td ms-td-region">{ms.region}</td>
-                                      <td className="ms-td ms-td-reward">{getReward(ms)}</td>
+                                      <td className="ms-td ms-td-reward">
+                                        {(() => {
+                                          const r = getReward(ms);
+                                          return <span className={`vt-tier vt-tier-${r.tier}`}>{r.label}</span>;
+                                        })()}
+                                      </td>
                                       <td className="ms-td ms-td-steps">{fmtFull(ms.threshold)}</td>
                                       <td className="ms-td ms-td-action">
                                         {canAfford
@@ -6620,7 +6712,7 @@ export default function PokemonWalker({ onStop }) {
                               {renderTable(
                                 STARTER_MILESTONES,
                                 (ms) => `starter:${ms.starter}`,
-                                () => '1x Common Pokemon',
+                                () => ({ tier: 'common', label: '1 Common' }),
                                 (ms) => handleClaimVaultMilestone(ms)
                               )}
                             </div>
@@ -6632,7 +6724,7 @@ export default function PokemonWalker({ onStop }) {
                               {renderTable(
                                 GYM_LEADER_MILESTONES,
                                 (ms) => `gym:${ms.trainer}`,
-                                (ms) => `${ms.team.length}x Rare`,
+                                (ms) => ({ tier: 'rare', label: `${ms.team.length} Rare packs` }),
                                 (ms) => handleClaimVaultMilestone(ms)
                               )}
                             </div>
@@ -6644,7 +6736,7 @@ export default function PokemonWalker({ onStop }) {
                               {renderTable(
                                 TRAINER_MILESTONES.filter(m => m.role === 'elite4'),
                                 (ms) => `elite:${ms.trainer}`,
-                                (ms) => `${ms.team.length}x Epic`,
+                                (ms) => ({ tier: 'epic', label: `${ms.team.length} Epic packs` }),
                                 (ms) => handleClaimVaultMilestone(ms)
                               )}
                             </div>
@@ -6656,7 +6748,7 @@ export default function PokemonWalker({ onStop }) {
                               {renderTable(
                                 TRAINER_MILESTONES.filter(m => m.role === 'champion'),
                                 (ms) => `elite:${ms.trainer}`,
-                                (ms) => `${ms.team.length}x Epic`,
+                                (ms) => ({ tier: 'epic', label: `${ms.team.length} Epic packs` }),
                                 (ms) => handleClaimVaultMilestone(ms)
                               )}
                             </div>
@@ -6664,18 +6756,37 @@ export default function PokemonWalker({ onStop }) {
                             )}
 
                             {vaultTab === 'shop' && (() => {
+                              // one price list: the gift/trade/fossil Pokémon run 10K-96K and
+                              // the legendaries 100K-300K, so merged they stay ascending
                               const legLeft = LEGENDARY_MILESTONES
                                 .filter(m => !claimed.has(`legendary:${m.steps}`))
-                                .sort((a, b) => a.steps - b.steps);
-                              const afford = legLeft.filter(m => vault >= m.steps);
-                              const shown = shopAffordable ? afford : legLeft;
+                                .map(m => ({
+                                  key: `legendary:${m.steps}`, steps: m.steps, dexId: m.dexId, name: m.name,
+                                  reward: m.classification, tone: m.classification === 'Mythical' ? 'mythical' : 'legendary',
+                                  region: getRegion(m.dexId), sub: null, title: null,
+                                  buy: () => handleClaimLegendaryMilestone(m),
+                                }));
+                              const nonLeft = NONWILD_MILESTONES
+                                .filter(m => !claimed.has(`nonwild:${m.dexId}`))
+                                .map(m => ({
+                                  key: `nonwild:${m.dexId}`, steps: m.steps, dexId: m.dexId, name: m.name,
+                                  reward: m.tier === 'common' ? 'Common' : 'Rare', tone: m.tier,
+                                  // the region where it is handed over, which is not always the
+                                  // species' home region — Snom is a Galar Pokémon traded in Paldea
+                                  region: m.region, sub: m.method,
+                                  title: m.where, buy: () => handleBuyNonwild(m),
+                                }));
+                              const legAll = [...nonLeft, ...legLeft].sort((a, b) => a.steps - b.steps);
+                              const afford = legAll.filter(m => vault >= m.steps);
+                              const shown = shopAffordable ? afford : legAll;
+                              const legLeftCount = legAll.length;
                               return (
                                 <>
                                   <div className="vt-bal">
                                     <span className="vt-bal-k">Balance</span>
                                     <span className="vt-bal-v">{fmtFull(vault)}</span>
                                     <span className="vt-bal-s">
-                                      {afford.length} of {legLeft.length} affordable
+                                      {afford.length} of {legLeftCount} affordable
                                     </span>
                                     <button
                                       className={`vt-filter${shopAffordable ? ' vt-filter-on' : ''}`}
@@ -6690,7 +6801,7 @@ export default function PokemonWalker({ onStop }) {
                                   <div className="ms-section">
                                     {shown.length === 0 ? (
                                       <div className="sh-empty">
-                                        {legLeft.length === 0 ? 'All claimed.' : `Nothing affordable yet — the cheapest is ${fmtFull(legLeft[0].steps)}.`}
+                                        {legAll.length === 0 ? 'All claimed.' : `Nothing affordable yet — the cheapest is ${fmtFull(legAll[0].steps)}.`}
                                       </div>
                                     ) : (
                                       <table className="ms-table">
@@ -6707,17 +6818,19 @@ export default function PokemonWalker({ onStop }) {
                                           {shown.map(m => {
                                             const unlocked = vault >= m.steps;
                                             return (
-                                              <tr className={`ms-row${unlocked ? ' ms-ready' : ' ms-locked'}`} key={m.steps}>
+                                              <tr className={`ms-row${unlocked ? ' ms-ready' : ' ms-locked'}`} key={m.key}>
                                                 <td className="ms-td ms-td-name">
                                                   <div className="ms-name">{m.name}</div>
-                                                  <div className="ms-team">{m.classification}</div>
+                                                  {m.sub && <div className="ms-team" title={m.title || undefined}>{m.sub}</div>}
                                                 </td>
-                                                <td className="ms-td ms-td-region">{getRegion(m.dexId)}</td>
-                                                <td className="ms-td ms-td-reward">1× Direct unlock</td>
+                                                <td className="ms-td ms-td-region">{m.region}</td>
+                                                <td className="ms-td ms-td-reward">
+                                                  <span className={`vt-tier vt-tier-${m.tone}`}>{m.reward}</span>
+                                                </td>
                                                 <td className="ms-td ms-td-steps">{fmtFull(m.steps)}</td>
                                                 <td className="ms-td ms-td-action">
                                                   {unlocked
-                                                    ? <button className="ms-claim-btn" onClick={() => handleClaimLegendaryMilestone(m)}>Buy</button>
+                                                    ? <button className="ms-claim-btn" onClick={m.buy}>Buy</button>
                                                     : <span className="ms-need">{fmtFull(m.steps - vault)} short</span>}
                                                 </td>
                                               </tr>
