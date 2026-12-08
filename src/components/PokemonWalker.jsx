@@ -889,7 +889,7 @@ const POOLS = {
 // Pokémon the games hand you rather than letting you catch: starters already
 // covered by the Starters ladder are excluded, as are the three legendaries
 // the shop already sells. Prices run 10,000-96,538, slotting in below the
-// legendaries so the Shop reads as one ascending list. Tier is set by base
+// legendaries so the Exchange reads as one ascending list. Tier is set by base
 // stat total, with the break at the natural 330/350 gap in the data.
 // Every dexId here was resolved against PokeAPI, not transcribed.
 const NONWILD_MILESTONES = [
@@ -3654,8 +3654,8 @@ export default function PokemonWalker({ onStop }) {
   const [statGroup, setStatGroup] = useState('All');   // group filter inside the stats popup
   const [openBadgePanel, setOpenBadgePanel] = useState(null);
   const [topStat, setTopStat] = useState(null);           // stat id whose breakdown is open
-  const [vaultTab, setVaultTab] = useState('ladder');     // 'ladder' = free rungs, 'shop' = priced
-  const [shopAffordable, setShopAffordable] = useState(false);
+  const [vaultTab, setVaultTab] = useState('ladder');     // 'ladder' = free rungs, 'exchange' = priced
+  const [exchangeAffordable, setExchangeAffordable] = useState(false);
   const [badgeReveal, setBadgeReveal] = useState(null);   // {key, month, cards}
   const [claimingBadge, setClaimingBadge] = useState(null);
   const [distanceInput, setDistanceInput] = useState('');
@@ -4002,7 +4002,7 @@ export default function PokemonWalker({ onStop }) {
 
   // Same purchase as a legendary, but the Pokémon lands at its own tier
   // rather than always epic, so a Magikarp files under common.
-  const handleBuyNonwild = useCallback(async (ms) => {
+  const handleClaimNonwild = useCallback(async (ms) => {
     const milestoneKey = `nonwild:${ms.dexId}`;
     if ((appState.stepVault || 0) < ms.steps) return;
     if ((appState.claimedVaultMilestones || []).includes(milestoneKey)) return;
@@ -4020,10 +4020,10 @@ export default function PokemonWalker({ onStop }) {
           pokemon: [...prev.pokemon, { uid: makeUID(), ...poke, packTier: ms.tier, buddySteps: 0, caughtDate: todayString(), onTeam: false, count: 1 }],
           caughtDex: [...new Set([...(prev.caughtDex || []), poke.dexId])],
           claimedVaultMilestones: [...(prev.claimedVaultMilestones || []), milestoneKey],
-          challengeLog: [{ date: todayString(), type: 'milestone', tier: ms.tier, outcome: `Vault shop ${ms.steps.toLocaleString()} steps: ${poke.name} bought!` }, ...(prev.challengeLog || [])],
+          challengeLog: [{ date: todayString(), type: 'milestone', tier: ms.tier, outcome: `Vault exchange ${ms.steps.toLocaleString()} steps: ${poke.name} claimed!` }, ...(prev.challengeLog || [])],
         };
       });
-      setDeltaFlash(`${poke.name} bought!`);
+      setDeltaFlash(`${poke.name} claimed!`);
       setTimeout(() => setDeltaFlash(null), 4000);
     } catch { /* silently fail */ }
     finally { claimingMilestonesRef.current.delete(milestoneKey); }
@@ -6687,22 +6687,22 @@ export default function PokemonWalker({ onStop }) {
                                 className={`vt-tab${vaultTab === 'ladder' ? ' vt-tab-on' : ''}`}
                                 onClick={() => setVaultTab('ladder')}
                               >
-                                <span className="vt-tab-name">Milestones</span>
-                                <span className="vt-tab-sub">free · reach a balance</span>
+                                <span className="vt-tab-name">Trainers</span>
+                                <span className="vt-tab-sub">starters · gyms · elite · champions</span>
                               </button>
                               <button
-                                className={`vt-tab${vaultTab === 'shop' ? ' vt-tab-on' : ''}`}
-                                onClick={() => setVaultTab('shop')}
+                                className={`vt-tab${vaultTab === 'exchange' ? ' vt-tab-on' : ''}`}
+                                onClick={() => setVaultTab('exchange')}
                               >
-                                <span className="vt-tab-name">Shop</span>
-                                <span className="vt-tab-sub">spends your vault</span>
+                                <span className="vt-tab-name">Direct Pokémon</span>
+                                <span className="vt-tab-sub">a named Pokémon, by hand</span>
                               </button>
                             </div>
 
                             {vaultTab === 'ladder' && (
                               <>
                                 <div className="vt-note">
-                                  Reaching the balance is enough — claiming one of these costs nothing.
+                                  Reaching the step count is enough — claiming one of these spends nothing.
                                 </div>
                             <div className="ms-section">
                               <div className="ms-section-header">
@@ -6755,7 +6755,7 @@ export default function PokemonWalker({ onStop }) {
                               </>
                             )}
 
-                            {vaultTab === 'shop' && (() => {
+                            {vaultTab === 'exchange' && (() => {
                               // one price list: the gift/trade/fossil Pokémon run 10K-96K and
                               // the legendaries 100K-300K, so merged they stay ascending
                               const legLeft = LEGENDARY_MILESTONES
@@ -6764,7 +6764,7 @@ export default function PokemonWalker({ onStop }) {
                                   key: `legendary:${m.steps}`, steps: m.steps, dexId: m.dexId, name: m.name,
                                   reward: m.classification, tone: m.classification === 'Mythical' ? 'mythical' : 'legendary',
                                   region: getRegion(m.dexId), sub: null, title: null,
-                                  buy: () => handleClaimLegendaryMilestone(m),
+                                  claim: () => handleClaimLegendaryMilestone(m),
                                 }));
                               const nonLeft = NONWILD_MILESTONES
                                 .filter(m => !claimed.has(`nonwild:${m.dexId}`))
@@ -6774,29 +6774,25 @@ export default function PokemonWalker({ onStop }) {
                                   // the region where it is handed over, which is not always the
                                   // species' home region — Snom is a Galar Pokémon traded in Paldea
                                   region: m.region, sub: m.method,
-                                  title: m.where, buy: () => handleBuyNonwild(m),
+                                  title: m.where, claim: () => handleClaimNonwild(m),
                                 }));
                               const legAll = [...nonLeft, ...legLeft].sort((a, b) => a.steps - b.steps);
                               const afford = legAll.filter(m => vault >= m.steps);
-                              const shown = shopAffordable ? afford : legAll;
+                              const shown = exchangeAffordable ? afford : legAll;
                               const legLeftCount = legAll.length;
                               return (
                                 <>
-                                  <div className="vt-bal">
-                                    <span className="vt-bal-k">Balance</span>
-                                    <span className="vt-bal-v">{fmtFull(vault)}</span>
-                                    <span className="vt-bal-s">
-                                      {afford.length} of {legLeftCount} affordable
+                                  <div className="vt-note">
+                                    <span>
+                                      Claiming one of these <b>spends</b> the steps, so the balance drops.
+                                      Everything on the Trainers tab is free once you reach it.
                                     </span>
                                     <button
-                                      className={`vt-filter${shopAffordable ? ' vt-filter-on' : ''}`}
-                                      onClick={() => setShopAffordable(v => !v)}
+                                      className={`vt-filter${exchangeAffordable ? ' vt-filter-on' : ''}`}
+                                      onClick={() => setExchangeAffordable(v => !v)}
                                     >
-                                      {shopAffordable ? 'show all' : 'affordable only'}
+                                      {exchangeAffordable ? 'show all' : `claimable now · ${afford.length}`}
                                     </button>
-                                  </div>
-                                  <div className="vt-note">
-                                    Every claim here is <b>deducted</b> from the vault, so these are prices, not rungs.
                                   </div>
                                   <div className="ms-section">
                                     {shown.length === 0 ? (
@@ -6810,7 +6806,7 @@ export default function PokemonWalker({ onStop }) {
                                             <th className="ms-th ms-th-name">Name</th>
                                             <th className="ms-th">Region</th>
                                             <th className="ms-th">Reward</th>
-                                            <th className="ms-th ms-th-right">Price</th>
+                                            <th className="ms-th ms-th-right">Vault spent</th>
                                             <th className="ms-th ms-th-right">Status</th>
                                           </tr>
                                         </thead>
@@ -6830,7 +6826,7 @@ export default function PokemonWalker({ onStop }) {
                                                 <td className="ms-td ms-td-steps">{fmtFull(m.steps)}</td>
                                                 <td className="ms-td ms-td-action">
                                                   {unlocked
-                                                    ? <button className="ms-claim-btn" onClick={m.buy}>Buy</button>
+                                                    ? <button className="ms-claim-btn" onClick={m.claim}>Claim</button>
                                                     : <span className="ms-need">{fmtFull(m.steps - vault)} short</span>}
                                                 </td>
                                               </tr>
