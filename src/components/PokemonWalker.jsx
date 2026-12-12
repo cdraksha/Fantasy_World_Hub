@@ -5594,6 +5594,42 @@ export default function PokemonWalker({ onStop }) {
     });
   };
 
+  const handleApplyDecPenalty = () => {
+    setAppState(prev => {
+      if (prev.decChallenge?.penaltyApplied) return prev;
+      const epics = prev.pokemon.filter(p => p.packTier === 'epic' && !p.isDTCollateral && !p.isDTLoan && !p.isLoan && p.uid !== prev.buddy);
+      const toRemove = [...epics].sort(() => Math.random() - 0.5).slice(0, DEC_PENALTY_EPICS);
+      const gone = new Set(toRemove.map(p => p.uid));
+      const until = addDays(todayString(), DEC_BUDDY_FREEZE_DAYS);
+      return {
+        ...prev,
+        pokemon: prev.pokemon.filter(p => !gone.has(p.uid)),
+        buddyFrozenUntil: until,
+        decChallenge: { ...prev.decChallenge, penaltyApplied: true },
+        challengeLog: [{ date: todayString(), type: 'decChallenge', tier: 'epic', outcome: `Lost ${DEC_MONTH_LABEL} step spread — ${toRemove.length} epic released: ${toRemove.map(p => p.name).join(', ') || 'none left'} · buddy frozen until ${until}` }, ...(prev.challengeLog || [])],
+      };
+    });
+  };
+  const handleClaimDecReward = async () => {
+    if (appState.decChallenge?.claimedReward) return;
+    if (claimingRewardRef.current.has('decChallenge')) return;
+    claimingRewardRef.current.add('decChallenge');
+    try {
+      const pokes = await Promise.all(DEC_REWARD_DEX.map(id => fetchPokemonById(id)));
+      setAppState(prev => {
+        if (prev.decChallenge?.claimedReward) return prev;
+        return {
+          ...prev,
+          pokemon: [...prev.pokemon, ...pokes.map(p => ({ uid: makeUID(), ...p, packTier: 'rare', buddySteps: 0, caughtDate: todayString(), onTeam: false }))],
+          caughtDex: [...new Set([...(prev.caughtDex || []), ...pokes.map(p => p.dexId)])],
+          decChallenge: { ...prev.decChallenge, claimedReward: true },
+          challengeLog: [{ date: todayString(), type: 'decChallenge', tier: 'rare', outcome: `Won ${DEC_MONTH_LABEL} step spread — ${pokes.length} rare Pokémon: ${pokes.map(p => p.name).join(', ')}` }, ...(prev.challengeLog || [])],
+        };
+      });
+      setDeltaFlash(`${DEC_MONTH_LABEL} challenge won! ${pokes.map(p => p.name).join(', ')} claimed!`);
+      setTimeout(() => setDeltaFlash(null), 6000);
+    } finally { claimingRewardRef.current.delete('decChallenge'); }
+  };
   const handleClaimDayChallenge = async (key) => {
     const { title, target } = DAY_CHALLENGES[key];
     if (appState[key]?.claimedReward || appState[key]?.failedOn) return;
@@ -8320,7 +8356,7 @@ export default function PokemonWalker({ onStop }) {
                               {needsPicker && !sugarPickedPoke && (
                                 <div className="fast-poke-picker">
                                   <div className="fast-picker-label">
-                                    {needsBuddyPicker ? 'Choose which Pokémon gets the buddy steps:' : 'Choose which Pokémon to evolve:'}
+                                    Choose which Pokémon to evolve:
                                   </div>
                                   {appState.pokemon.length === 0 ? (
                                     <div className="fast-no-team">No Pokémon caught yet</div>
