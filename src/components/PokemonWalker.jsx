@@ -3842,6 +3842,33 @@ export default function PokemonWalker({ onStop }) {
     return list.length ? { ...prev, homeStats: list } : prev;
   });
 
+  // ─── The day turning over while the tab is open ──────────────────────
+  // The rollover that files todaySteps into stepHistory lives in loadState,
+  // so it only runs on load. Left open past midnight the app keeps thinking
+  // it is yesterday, and the next save overwrites yesterday's running total
+  // before it was ever archived — a whole day of steps gone.
+  //
+  // Reloading rather than rolling over here on purpose: loadState also credits
+  // the loan, charges debt-trap and fasting misses, rolls the monthly
+  // challenge and resets water, packs and spendable steps. Half of that
+  // reimplemented inline is how the two drift apart.
+  useEffect(() => {
+    if (!appState) return;
+    const check = () => {
+      if (appState.todayDate && appState.todayDate !== todayString()) window.location.reload();
+    };
+    check();
+    const id = setInterval(check, 30000);
+    // a sleeping machine fires no timers, so check the moment it wakes
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, [appState?.todayDate]);
+
   // ─── Midnight warning timer ──────────────────────────────────────────
   useEffect(() => {
     const check = () => {
@@ -4057,6 +4084,13 @@ export default function PokemonWalker({ onStop }) {
   const handleSaveSteps = () => {
     const newTotal = parseInt(stepInput, 10);
     if (isNaN(newTotal) || newTotal < 0) return;
+    // Belt and braces for the watcher above: if the date has moved on, this
+    // save would land on the wrong day and erase it. Reload and let loadState
+    // archive it properly first.
+    if (appState?.todayDate && appState.todayDate !== todayString()) {
+      window.location.reload();
+      return;
+    }
     setAppState(prev => {
       const delta = Math.max(0, newTotal - prev.todaySteps);
       const newTodaySteps = newTotal;
