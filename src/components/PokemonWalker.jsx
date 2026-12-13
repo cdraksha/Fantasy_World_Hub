@@ -3852,18 +3852,35 @@ export default function PokemonWalker({ onStop }) {
   // the loan, charges debt-trap and fasting misses, rolls the monthly
   // challenge and resets water, packs and spendable steps. Half of that
   // reimplemented inline is how the two drift apart.
+  const rolledRef = useRef(false);
   useEffect(() => {
-    if (!appState) return;
+    if (!appState?.todayDate) return;
+    rolledRef.current = false;
+
     const check = () => {
-      if (appState.todayDate && appState.todayDate !== todayString()) window.location.reload();
+      // strictly behind, not merely different: a corrupt future date would
+      // otherwise never match and reload the page forever
+      if (rolledRef.current || appState.todayDate >= todayString()) return;
+      rolledRef.current = true;
+      window.location.reload();
     };
-    check();
-    const id = setInterval(check, 30000);
-    // a sleeping machine fires no timers, so check the moment it wakes
+
+    // fire a second past midnight rather than waiting for the next poll
+    const now = new Date();
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 1, 0);
+    const atMidnight = setTimeout(check, midnight - now);
+
+    // backstops: a sleeping machine runs no timers, and a suspended tab's
+    // timers are throttled, so check on wake and on a slow poll too
+    const poll = setInterval(check, 60000);
     document.addEventListener('visibilitychange', check);
     window.addEventListener('focus', check);
+    check();
+
     return () => {
-      clearInterval(id);
+      clearTimeout(atMidnight);
+      clearInterval(poll);
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
     };
