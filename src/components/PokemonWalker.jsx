@@ -1815,12 +1815,19 @@ function PokemonDetailPopup({ pokemon, allPokemon, vault, buddy, onClose, onEvol
         </div>
 
         <div className="pw-popup-action-row">
-          <button
-            className={`pw-popup-buddy-btn${buddy === pokemon.uid ? ' active' : ''}`}
-            onClick={() => { onSetBuddy(pokemon.uid); onClose(); }}
-          >
-            {buddy === pokemon.uid ? '👑 Remove Buddy' : '🤝 Set as Buddy'}
-          </button>
+          {/* Same rule as the buddy picker: a fully evolved Pokémon banks steps
+              it can never spend, so it cannot be made buddy. Removing one that
+              already is stays allowed — otherwise maxing out would trap it. */}
+          {!canEvolveMore && nextEvoId !== undefined && buddy !== pokemon.uid ? (
+            <div className="pw-popup-buddy-no">Max evolution — can't be a buddy</div>
+          ) : (
+            <button
+              className={`pw-popup-buddy-btn${buddy === pokemon.uid ? ' active' : ''}`}
+              onClick={() => { onSetBuddy(pokemon.uid); onClose(); }}
+            >
+              {buddy === pokemon.uid ? '👑 Remove Buddy' : '🤝 Set as Buddy'}
+            </button>
+          )}
         </div>
 
         <button className="pw-popup-close-btn" onClick={onClose}>Close</button>
@@ -1874,6 +1881,65 @@ function loadPokedexNames() {
       return {};
     });
   return pokedexNamePromise;
+}
+
+// ─── Evolutions, with both forms shown ────────────────────────────────────
+// The log stores names, not dex numbers, so the Pokédex name map is inverted
+// to recover a sprite for each side. An entry whose name cannot be resolved
+// still renders — the text is the record, the sprite is decoration.
+function EvolutionsPopup({ log, onClose }) {
+  const [names, setNames] = useState(pokedexNameCache);
+  useEffect(() => {
+    let cancelled = false;
+    loadPokedexNames().then(map => { if (!cancelled) setNames(map); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const byName = {};
+  Object.entries(names || {}).forEach(([id, n]) => { byName[n.toLowerCase()] = Number(id); });
+  const spriteFor = n => {
+    const id = byName[String(n || '').toLowerCase()];
+    return id ? pokemonSpriteUrl(id) : null;
+  };
+
+  return (
+    <div className="pw-popup-overlay" onClick={onClose}>
+      <div className="evo-modal" onClick={e => e.stopPropagation()}>
+        <div className="evo-header">
+          <span className="evo-title">Evolutions</span>
+          <span className="evo-count">{log.length}</span>
+          <button className="evo-close" onClick={onClose}>✕</button>
+        </div>
+        {log.length === 0 ? (
+          <div className="sh-empty">Nothing has evolved yet.</div>
+        ) : (
+          <div className="evo-list">
+            {log.map((e, i) => {
+              const fromSprite = spriteFor(e.from);
+              const toSprite = spriteFor(e.to);
+              const hatched = e.method === 'egg';
+              return (
+                <div className="evo-row" key={i}>
+                  <span className="evo-side">
+                    {hatched
+                      ? <span className="evo-egg">🥚</span>
+                      : fromSprite && <img src={fromSprite} alt="" loading="lazy" />}
+                    <span className="evo-name">{hatched ? 'Egg' : e.from}</span>
+                  </span>
+                  <span className="evo-arrow">→</span>
+                  <span className="evo-side">
+                    {toSprite && <img src={toSprite} alt="" loading="lazy" />}
+                    <span className="evo-name evo-name-to">{e.to}</span>
+                  </span>
+                  <span className="evo-date">{fmtDMY(e.date)}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function PokedexPopup({ caughtDex, tierByDexId, onClose }) {
@@ -3029,23 +3095,6 @@ const BUDDY_TIERS = [
   { key: 'common',    label: 'Common',    color: '#3d9e42', bg: 'rgba(61,158,66,0.08)',  border: 'rgba(61,158,66,0.35)'  },
 ];
 
-// ─── The Evolve column ────────────────────────────────────────────────────
-// Shared by every tier. Legendaries are not special-cased: the ones that
-// cannot evolve resolve to "Does Not Evolve" through the same path as a
-// final-form common, and Cosmog gets a real bar like anything else.
-function EvolveCell({ p }) {
-  if (p.nextEvoDexId === undefined) return <span className="pklist-evo-checking">…</span>;
-  if (p.nextEvoDexId === null) return <span className="pklist-evo-no">Does Not Evolve</span>;
-  const cost = (p.timesEvolved || 0) === 0 ? 50000 : 100000;
-  const current = p.buddySteps || 0;
-  const pct = Math.min(100, (current / cost) * 100);
-  return (
-    <>
-      <span className="pklist-evo-label">{fmtNum(current)}/{fmtNum(cost)}</span>
-      <div className="pklist-evo-bar"><div className="pklist-evo-fill" style={{ width: `${pct}%` }} /></div>
-    </>
-  );
-}
 
 // ─── Header clock ─────────────────────────────────────────────────────────
 // Owns its own interval and state. Kept out of PokemonWalker because ticking
@@ -3687,6 +3736,10 @@ export default function PokemonWalker({ onStop }) {
   const [buddyPickTier, setBuddyPickTier] = useState(null);   // null = the tier tiles
   const [buddyPickUid, setBuddyPickUid] = useState(null);     // null = the grid
   const [buddyCarryArmed, setBuddyCarryArmed] = useState(false);  // stranded steps follow the next pick
+  const [dexRegion, setDexRegion] = useState('Kanto');
+  const [showDexList, setShowDexList] = useState(false);
+  const [pcTier, setPcTier] = useState(null);            // which PC box is open
+  const [dexNames, setDexNames] = useState(pokedexNameCache || {});
   const [showDaycareStart, setShowDaycareStart] = useState(false);
   const [vaultTab, setVaultTab] = useState('ladder');     // 'ladder' = free rungs, 'exchange' = priced
   const [badgeReveal, setBadgeReveal] = useState(null);   // {key, month, cards}
@@ -3822,6 +3875,14 @@ export default function PokemonWalker({ onStop }) {
     };
     reader.readAsText(file);
   };
+
+  // The Pokédex lists all 1010, so it needs the full name map, not just what
+  // is owned. Cached module-side, so this fetches once per session.
+  useEffect(() => {
+    let cancelled = false;
+    loadPokedexNames().then(map => { if (!cancelled) setDexNames(map); });
+    return () => { cancelled = true; };
+  }, []);
 
   // ─── Persist ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -6410,25 +6471,33 @@ export default function PokemonWalker({ onStop }) {
                   );
                 })}
               </div>
-              {strandedTotal > 0 && (
-                <div className="bp-stranded">
-                  <div className="bp-stranded-txt">
-                    <b>{fmtFull(strandedTotal)}</b> steps stranded on {strandedFrom.length} fully
-                    evolved Pokémon — nothing there can ever spend them.
-                  </div>
-                  <div className="bp-stranded-btns">
-                    <button
-                      className={`bp-sbtn${buddyCarryArmed ? ' bp-sbtn-on' : ''}`}
-                      onClick={() => setBuddyCarryArmed(v => !v)}
-                    >
-                      {buddyCarryArmed ? '✓ moving to your pick' : 'Move to new buddy'}
-                    </button>
-                    <button className="bp-sbtn bp-sbtn-vault" onClick={() => { handleStrandedToVault(); close(); }}>
-                      Move to vault
-                    </button>
-                  </div>
+              {/* shown even at zero, so the mechanic is visible before it applies */}
+              <div className={`bp-stranded${strandedTotal > 0 ? '' : ' bp-stranded-none'}`}>
+                <div className="bp-stranded-txt">
+                  {strandedTotal > 0 ? (
+                    <><b>{fmtFull(strandedTotal)}</b> steps stranded on {strandedFrom.length} fully
+                    evolved Pokémon — nothing there can ever spend them.</>
+                  ) : (
+                    <><b>0</b> steps stranded — nothing is sitting on a fully evolved Pokémon.</>
+                  )}
                 </div>
-              )}
+                <div className="bp-stranded-btns">
+                  <button
+                    className={`bp-sbtn${buddyCarryArmed ? ' bp-sbtn-on' : ''}`}
+                    disabled={strandedTotal === 0}
+                    onClick={() => setBuddyCarryArmed(v => !v)}
+                  >
+                    {buddyCarryArmed ? '✓ moving to your pick' : 'Move to new buddy'}
+                  </button>
+                  <button
+                    className="bp-sbtn bp-sbtn-vault"
+                    disabled={strandedTotal === 0}
+                    onClick={() => { handleStrandedToVault(); close(); }}
+                  >
+                    Move to vault
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         );
@@ -6487,6 +6556,57 @@ export default function PokemonWalker({ onStop }) {
           </div>
         );
       })()}
+      {pcTier && (() => {
+        const legDex = new Set(
+          LEGENDARY_MILESTONES
+            .filter(m => (appState.claimedVaultMilestones || []).includes(`legendary:${m.steps}`))
+            .map(m => Number(m.dexId))
+        );
+        const meta = BUDDY_TIERS.find(t => t.key === pcTier);
+        const list = (appState.pokemon || [])
+          .filter(p => buddyTierOf(p, legDex) === pcTier)
+          .sort((a, b) => Number(a.dexId) - Number(b.dexId));
+        return (
+          <div className="pw-popup-overlay" onClick={() => setPcTier(null)}>
+            <div className="evo-modal" onClick={e => e.stopPropagation()}>
+              <div className="evo-header">
+                <span className="evo-title" style={{ color: meta.color }}>{meta.label}</span>
+                <span className="evo-count">{list.length}</span>
+                <button className="evo-close" onClick={() => setPcTier(null)}>✕</button>
+              </div>
+              {list.length === 0 ? (
+                <div className="sh-empty">Nothing in this box.</div>
+              ) : (
+                <div className="evo-list">
+                  {list.map(p => (
+                    <button
+                      className="pc-row"
+                      key={p.uid}
+                      style={{ borderLeftColor: meta.color }}
+                      onClick={() => { setPcTier(null); setDetailPokemon(p); }}
+                    >
+                      <span className="pkdex-no">{String(p.dexId).padStart(4, '0')}</span>
+                      <span className="pkdex-sprite">{p.sprite && <img src={p.sprite} alt="" loading="lazy" />}</span>
+                      <span className="pkdex-name pc-name">
+                        {p.name}
+                        {p.timesEvolved > 0 && <i className="dexd-tag">×{p.timesEvolved}</i>}
+                        {p.uid === appState.buddy && <i className="dexd-tag dexd-tag-buddy">buddy</i>}
+                      </span>
+                      <span className="dexd-chev">›</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+      {showEvoRecords && (
+        <EvolutionsPopup
+          log={appState.evolutionLog || []}
+          onClose={() => setShowEvoRecords(false)}
+        />
+      )}
       {showStatPicker && (() => {
         const ctx = statsContext(appState);
         const chosen = appState.homeStats || HOME_STATS_DEFAULT;
@@ -7212,209 +7332,111 @@ export default function PokemonWalker({ onStop }) {
                     <span className="mypk-total-badge">{allPokes.length} caught</span>
                   </div>
                   <div className="pw-ip-body">
-                    {/* Tier summary cards */}
+                    {/* Three boxed sections: the dex itself (read-only), the
+                        evolution record, and the PC where a Pokémon is acted on. */}
                     {(() => {
-                      const claimedLegKeys2 = new Set(appState.claimedVaultMilestones || []);
-                      const claimedLegDexIds2 = new Set(
-                        LEGENDARY_MILESTONES.filter(m => claimedLegKeys2.has(`legendary:${m.steps}`)).map(m => m.dexId)
+                      const legDex = new Set(
+                        LEGENDARY_MILESTONES
+                          .filter(m => (appState.claimedVaultMilestones || []).includes(`legendary:${m.steps}`))
+                          .map(m => Number(m.dexId))
                       );
-                      const legCount = allPokes.filter(p => claimedLegDexIds2.has(p.dexId)).length;
-                      const epicCount = allPokes.filter(p => !claimedLegDexIds2.has(p.dexId) && (p.packTier === 'epic' || p.packTier === 'legendary')).length;
-                      const rareCount = allPokes.filter(p => p.packTier === 'rare').length;
-                      const commonCount = allPokes.filter(p => p.packTier === 'common').length;
-                      return (
-                        <div className="mypk-summary">
-                          <button className="mypk-dex-line mypk-dex-clickable" onClick={() => setShowPokedex(true)}>
-                            <span className="mypk-dex-label">Pokédex</span>
-                            <div className="mypk-dex-bar"><div className="mypk-dex-fill" style={{ width: `${(uniqueDex.size / POKEDEX_TOTAL) * 100}%` }} /></div>
-                            <span className="mypk-dex-count">{uniqueDex.size}<span className="mypk-dex-total">/{POKEDEX_TOTAL}</span></span>
-                            <span className="mypk-dex-arrow">›</span>
-                          </button>
-                          <div className="mypk-tier-grid">
-                            {[
-                              { key: 'legendary', label: 'Legendary', count: legCount, color: '#d97706', bg: 'rgba(217,119,6,0.08)', border: 'rgba(217,119,6,0.3)' },
-                              { key: 'epic',      label: 'Epic',      count: epicCount,   color: '#7c3aed', bg: 'rgba(124,58,237,0.08)', border: 'rgba(124,58,237,0.3)' },
-                              { key: 'rare',      label: 'Rare',      count: rareCount,   color: '#2B50A1', bg: 'rgba(43,80,161,0.08)',  border: 'rgba(43,80,161,0.3)'  },
-                              { key: 'common',    label: 'Common',    count: commonCount, color: '#3d9e42', bg: 'rgba(61,158,66,0.08)',  border: 'rgba(61,158,66,0.3)'  },
-                            ].map(t => (
-                              <div key={t.key} className="mypk-tier-card" style={{ background: t.bg, borderColor: t.border }}>
-                                <span className="mypk-tier-count" style={{ color: t.color }}>{t.count}</span>
-                                <span className="mypk-tier-label" style={{ color: t.color }}>{t.label}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })()}
+                      const tierOf = p => buddyTierOf(p, legDex);
+                      const counts = { legendary: 0, epic: 0, rare: 0, common: 0 };
+                      allPokes.forEach(p => { counts[tierOf(p)]++; });
+                      const region = pokedexRegions.find(r => r.name === dexRegion) || pokedexRegions[0];
+                      const caughtHere = [...uniqueDex].filter(id => id >= region.min && id <= region.max).length;
 
-                    {/* Pokédex region filter */}
-                    <div className="mypk-regions-wrap">
-                      {regionFilter && (
-                        <div className="gba-region-filter-bar">
-                          <span>Showing: <strong>{regionFilter}</strong></span>
-                          <button className="gba-region-clear-btn" onClick={() => setRegionFilter(null)}>✕ Clear</button>
-                        </div>
-                      )}
-                      {pokedexRegions.map(r => {
-                        const count = [...uniqueDex].filter(id => id >= r.min && id <= r.max).length;
-                        const total = r.max - r.min + 1;
-                        return (
-                          <div key={r.name} className={`gba-region-row${regionFilter === r.name ? ' gba-region-row-active' : ''}`}>
-                            <span className="gba-region-name gba-region-link" onClick={() => setRegionFilter(prev => prev === r.name ? null : r.name)}>{r.name}</span>
-                            <div className="gba-region-bar"><div className="gba-region-fill" style={{ width: `${(count / total) * 100}%` }} /></div>
-                            <span className="gba-region-count">{count}/{total}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {appState.pokemon.length === 0 ? (
-                      <div className="gba-empty">No Pokémon yet. Open packs to catch some!</div>
-                    ) : (
-                      <>
-                        {(() => {
-                          const allPokes = appState.pokemon;
-                          const filteredStorage = regionFilter ? allPokes.filter(p => getRegion(p.dexId) === regionFilter) : allPokes;
-                          if (filteredStorage.length === 0) return <div className="gba-empty" style={{ marginTop: 8 }}>No {regionFilter} Pokémon in storage.</div>;
-                          const claimedLegKeys = new Set(appState.claimedVaultMilestones || []);
-                          const claimedLegDexIds = new Set(
-                            LEGENDARY_MILESTONES.filter(m => claimedLegKeys.has(`legendary:${m.steps}`)).map(m => m.dexId)
-                          );
-                          const legendaryGroup = filteredStorage.filter(p => claimedLegDexIds.has(p.dexId));
-                          const nonLegendaryStorage = filteredStorage.filter(p => !claimedLegDexIds.has(p.dexId));
-                          const legendaryIsOpen = !!openTiers['legendary'];
-                          const tierMeta = {
-                            legendary: { color: '#d97706', bg: 'rgba(217,119,6,0.07)', border: 'rgba(217,119,6,0.35)' },
-                            epic:      { color: '#7c3aed', bg: 'rgba(124,58,237,0.07)', border: 'rgba(124,58,237,0.35)' },
-                            rare:      { color: '#2B50A1', bg: 'rgba(43,80,161,0.07)',  border: 'rgba(43,80,161,0.35)'  },
-                            common:    { color: '#3d9e42', bg: 'rgba(61,158,66,0.07)',  border: 'rgba(61,158,66,0.35)'  },
-                          };
-                          const legendarySection = (
-                            <div key="legendary" className="pklist-section" style={{ marginTop: 6 }}>
-                              <button
-                                className="log-section-toggle"
-                                style={{ background: tierMeta.legendary.bg, borderColor: tierMeta.legendary.border, color: tierMeta.legendary.color, borderLeft: `3px solid ${tierMeta.legendary.color}` }}
-                                onClick={() => setOpenTiers(p => ({ ...p, legendary: !p.legendary }))}
-                              >
-                                <span>Legendary & Mythical · {legendaryGroup.length}</span>
-                                <span className="log-section-chevron">{legendaryIsOpen ? '▲' : '▼'}</span>
-                              </button>
-                              {legendaryIsOpen && legendaryGroup.length > 0 && (
-                                <div className="pklist-list">
-                                  <div className="pklist-header-row">
-                                    <span className="pklist-col-img" />
-                                    <span className="pklist-col-name">Pokémon</span>
-                                    <span className="pklist-col-region">Region</span>
-                                    <span className="pklist-col-type">Type</span>
-                                    <span className="pklist-col-evo">Evolve</span>
-                                  </div>
-                                  {legendaryGroup.map(p => (
-                                    <div key={p.uid} className="pklist-row" onClick={() => setDetailPokemon(p)}>
-                                      <span className="pklist-col-img">{p.sprite && <img src={p.sprite} alt={p.name} className="pklist-sprite" />}</span>
-                                      <span className="pklist-col-name">
-                                        {p.name}
-                                        {(p.timesEvolved > 0) && <span className="pklist-evolved-label">(evolved)</span>}
-                                      </span>
-                                      <span className="pklist-col-region">{getRegion(p.dexId)}</span>
-                                      <span className="pklist-col-type">{p.types?.map(t => <TypeBadge key={t} type={t} />)}</span>
-                                      <span className="pklist-col-evo"><EvolveCell p={p} /></span>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                              {legendaryIsOpen && legendaryGroup.length === 0 && (
-                                <div className="gba-empty" style={{ marginTop: 4, fontSize: 9 }}>No legendary or mythical Pokémon yet. Claim from vault milestones.</div>
-                              )}
-                            </div>
-                          );
-                          return [legendarySection, ...(['epic', 'rare', 'common']).map(tier => {
-                            const group = nonLegendaryStorage.filter(p => p.packTier === tier);
-                            if (group.length === 0) return null;
-                            const isOpen = !!openTiers[tier];
-                            const tm = tierMeta[tier];
-                            return (
-                              <div key={tier} className="pklist-section" style={{ marginTop: 6 }}>
-                                <button
-                                  className="log-section-toggle"
-                                  style={{ background: tm.bg, borderColor: tm.border, color: tm.color, borderLeft: `3px solid ${tm.color}` }}
-                                  onClick={() => setOpenTiers(p => ({ ...p, [tier]: !p[tier] }))}
-                                >
-                                  {(() => {
-                                    const uniqueCount = new Set(group.map(p => Number(p.dexId))).size;
-                                    const totalCount = group.reduce((s, p) => s + (p.count || 1), 0);
-                                    return <span style={{ textTransform: 'capitalize' }}>{tier} · {uniqueCount}{totalCount !== uniqueCount ? ` (${totalCount} total)` : ''}</span>;
-                                  })()}
-                                  <span className="log-section-chevron">{isOpen ? '▲' : '▼'}</span>
-                                </button>
-                                {isOpen && (
-                                  <div className="pklist-list">
-                                    <div className="pklist-header-row">
-                                      <span className="pklist-col-img" />
-                                      <span className="pklist-col-name">Pokémon</span>
-                                      <span className="pklist-col-region">Region</span>
-                                      <span className="pklist-col-type">Type</span>
-                                      <span className="pklist-col-evo">Evolve</span>
-                                    </div>
-                                    {(() => {
-                                      const seen = new Map();
-                                      group.forEach(p => {
-                                        const key = Number(p.dexId);
-                                        if (!seen.has(key)) seen.set(key, { p, count: p.count || 1 });
-                                        else seen.get(key).count += (p.count || 1);
-                                      });
-                                      return [...seen.values()].map(({ p, count }) => (
-                                        <div key={p.uid} className="pklist-row" onClick={() => setDetailPokemon(p)}>
-                                          <span className="pklist-col-img">{p.sprite && <img src={p.sprite} alt={p.name} className="pklist-sprite" />}</span>
-                                          <span className="pklist-col-name">
-                                            {p.name}
-                                            {(p.timesEvolved > 0) && <span className="pklist-evolved-label">(evolved)</span>}
-                                            {count > 1 && <span className="pklist-count-badge">×{count}</span>}
-                                          </span>
-                                          <span className="pklist-col-region">{getRegion(p.dexId)}</span>
-                                          <span className="pklist-col-type">{p.types.map(t => <TypeBadge key={t} type={t} />)}</span>
-                                          <span className="pklist-col-evo"><EvolveCell p={p} /></span>
-                                        </div>
-                                      ));
-                                    })()}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })];
-                        })()}
-                      </>
-                    )}
-
-                    {/* Evolutions */}
-                    {(() => {
-                      const evolutions = (appState.evolutionLog || []).filter(e => e.method !== 'egg');
                       return (
                         <>
-                          <button
-                            className="log-section-toggle"
-                            style={{ marginTop: 8, background: 'rgba(124,58,237,0.07)', borderColor: 'rgba(124,58,237,0.35)', color: '#7c3aed', borderLeft: '3px solid #7c3aed' }}
-                            onClick={() => setShowEvoRecords(p => !p)}
-                          >
-                            Evolutions · {evolutions.length}
-                            <span className="log-section-chevron">{showEvoRecords ? '▲' : '▼'}</span>
-                          </button>
-                          {showEvoRecords && (
-                            evolutions.length === 0
-                              ? <div className="sh-empty">No evolutions yet.</div>
-                              : <div className="clog-list" style={{ marginTop: 4 }}>
-                                  {evolutions.map((entry, i) => (
-                                    <div key={i} className="clog-row">
-                                      <div className="clog-row-top">
-                                        <span className="clog-type">{entry.method}</span>
-                                        <span className="clog-date">{entry.date}</span>
+                          {/* ── Pokédex ── */}
+                          <div className="pkbox">
+                            <div className="pkbox-head">
+                              <span className="pkbox-dot" />
+                              <span className="pkbox-title">Pokédex</span>
+                              <div className="pkbox-bar"><div className="pkbox-fill" style={{ width: `${(uniqueDex.size / POKEDEX_TOTAL) * 100}%` }} /></div>
+                              <span className="pkbox-count">{uniqueDex.size}<i>/{POKEDEX_TOTAL}</i></span>
+                            </div>
+                            <div className="pkbox-body">
+                              <div className="pkreg">
+                                {pokedexRegions.map(r => {
+                                  const n = [...uniqueDex].filter(id => id >= r.min && id <= r.max).length;
+                                  return (
+                                    <button
+                                      key={r.name}
+                                      className={`pkreg-chip${dexRegion === r.name ? ' pkreg-on' : ''}`}
+                                      onClick={() => setDexRegion(r.name)}
+                                    >
+                                      {r.name}<i>{n}</i>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <button className="pkbox-toggle" onClick={() => setShowDexList(v => !v)}>
+                                {region.name} · {caughtHere} of {region.max - region.min + 1}
+                                <span className="log-section-chevron">{showDexList ? '▲' : '▼'}</span>
+                              </button>
+                              {showDexList && (
+                                <div className="pkdex-list">
+                                  {Array.from({ length: region.max - region.min + 1 }, (_, i) => region.min + i).map(id => {
+                                    const have = uniqueDex.has(id);
+                                    const tier = pokedexTierByDexId[id];
+                                    const meta = BUDDY_TIERS.find(t => t.key === tier);
+                                    return (
+                                      <div className={`pkdex-row${have ? '' : ' pkdex-row-miss'}`} key={id}>
+                                        <span className="pkdex-no">{String(id).padStart(4, '0')}</span>
+                                        <span className="pkdex-sprite">
+                                          {have && <img src={pokemonSpriteUrl(id)} alt="" loading="lazy" />}
+                                        </span>
+                                        <span className="pkdex-name">
+                                          {have ? (dexNames[id] || '…') : '———'}
+                                        </span>
+                                        {have && meta && (
+                                          <span className="pkdex-tier" style={{ background: meta.color }}>{meta.label[0]}</span>
+                                        )}
                                       </div>
-                                      <div className="clog-outcome" style={{ color: '#7c3aed' }}>{entry.from} → {entry.to}</div>
-                                    </div>
-                                  ))}
+                                    );
+                                  })}
                                 </div>
-                          )}
+                              )}
+                            </div>
+                          </div>
+
+                          {/* ── Evolutions ── */}
+                          <button className="pkbox pkbox-btn" onClick={() => setShowEvoRecords(true)}>
+                            <span className="pkbox-dot" />
+                            <span className="pkbox-title">Evolutions</span>
+                            <span className="pkbox-n">{(appState.evolutionLog || []).length}</span>
+                            <span className="pkbox-arrow">›</span>
+                          </button>
+
+                          {/* ── PC: where a Pokémon can actually be acted on ── */}
+                          <div className="pkbox">
+                            <div className="pkbox-head">
+                              <span className="pkbox-dot" />
+                              <span className="pkbox-title">PC</span>
+                              <span className="pkbox-count">{allPokes.length}<i> stored</i></span>
+                            </div>
+                            <div className="pkbox-body">
+                              <div className="pcgrid">
+                                {BUDDY_TIERS.map(t => (
+                                  <button
+                                    key={t.key}
+                                    className="pcbox"
+                                    style={{ borderColor: t.border, background: t.bg }}
+                                    disabled={counts[t.key] === 0}
+                                    onClick={() => setPcTier(t.key)}
+                                  >
+                                    <span className="pcbox-n" style={{ color: t.color }}>{counts[t.key]}</span>
+                                    <span className="pcbox-l" style={{ color: t.color }}>{t.label}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
                         </>
                       );
                     })()}
+
 
                   </div>
                 </div>
@@ -10403,6 +10425,7 @@ export default function PokemonWalker({ onStop }) {
                       </>
                       );
                     })()}
+
 
                     {/* Monthly steps — stepHistory rolled up by month */}
                     {(() => {
