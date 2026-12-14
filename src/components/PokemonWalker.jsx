@@ -1817,15 +1817,29 @@ function PokemonDetailPopup({ pokemon, allPokemon, vault, buddy, onClose, onEvol
         <div className="pw-popup-action-row">
           {/* Same rule as the buddy picker: a fully evolved Pokémon banks steps
               it can never spend, so it cannot be made buddy. Removing one that
-              already is stays allowed — otherwise maxing out would trap it. */}
-          {!canEvolveMore && nextEvoId !== undefined && buddy !== pokemon.uid ? (
+              already is stays allowed — otherwise maxing out would trap it.
+              Until the evolution check answers we do not know which case this
+              is, so the button waits rather than offering something it may
+              have to take back. */}
+          {buddy === pokemon.uid ? (
+            <button
+              className="pw-popup-buddy-btn active"
+              onClick={() => { onSetBuddy(pokemon.uid); onClose(); }}
+            >
+              👑 Remove Buddy
+            </button>
+          ) : nextEvoId === undefined ? (
+            <button className="pw-popup-buddy-btn" disabled>
+              Checking evolution…
+            </button>
+          ) : !canEvolveMore ? (
             <div className="pw-popup-buddy-no">Max evolution — can't be a buddy</div>
           ) : (
             <button
-              className={`pw-popup-buddy-btn${buddy === pokemon.uid ? ' active' : ''}`}
+              className="pw-popup-buddy-btn"
               onClick={() => { onSetBuddy(pokemon.uid); onClose(); }}
             >
-              {buddy === pokemon.uid ? '👑 Remove Buddy' : '🤝 Set as Buddy'}
+              🤝 Set as Buddy
             </button>
           )}
         </div>

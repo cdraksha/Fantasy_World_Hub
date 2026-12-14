@@ -3098,7 +3098,13 @@
   transition: background 0.2s;
   width: 100%;
 }
-.pw-popup-buddy-btn:hover { background: rgba(255,203,5,0.28); }
+.pw-popup-buddy-btn:hover:not(:disabled) { background: rgba(255,203,5,0.28); }
+.pw-popup-buddy-btn:disabled {
+  background: #f4f1e9;
+  border-color: #ddd8cc;
+  color: #a39c8d;
+  cursor: default;
+}
 .pw-popup-buddy-btn.active {
   background: rgba(255,203,5,0.30);
   border-color: #d97706;
