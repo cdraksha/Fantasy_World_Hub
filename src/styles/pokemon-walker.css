@@ -7380,3 +7380,280 @@
 .vt-tier-epic      { background: #7c3aed; }
 .vt-tier-legendary { background: #b8860b; }
 .vt-tier-mythical  { background: #a3268f; }
+
+
+/* ── Shortcuts from the buddy and day care rings ── */
+.bp-modal {
+  background: #f5f3ed;
+  border: 2px solid #1a1a2e;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 400px;
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 16px 48px rgba(0,0,0,0.35);
+  animation: pw-pop 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+.bp-modal-sm { max-width: 320px; }
+.bp-header {
+  display: flex;
+  align-items: center;
+  padding: 9px 12px;
+  background: #1a1a2e;
+  border-bottom: 2px solid rgba(255,203,5,0.4);
+}
+.bp-title { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 800; color: #FFCB05; }
+.bp-close {
+  margin-left: auto;
+  background: rgba(255,203,5,0.12);
+  border: none;
+  border-radius: 5px;
+  color: #fff;
+  font-size: 12px;
+  padding: 3px 8px;
+  line-height: 1;
+  cursor: pointer;
+}
+.bp-close:hover { background: rgba(255,203,5,0.25); }
+
+.bp-grid {
+  overflow-y: auto;
+  padding: 9px 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  gap: 5px;
+}
+.bp-cell {
+  background: #fff;
+  border: 1.5px solid #e4dfd4;
+  border-radius: 7px;
+  padding: 4px 2px 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  cursor: pointer;
+}
+.bp-cell:hover { border-color: #6366f1; }
+.bp-cell-on { border-color: #FFCB05; background: #fffdf3; }
+.bp-cell img { width: 40px; height: 40px; image-rendering: pixelated; }
+.bp-name {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7.5px;
+  font-weight: 700;
+  color: #3a3a4a;
+  text-transform: capitalize;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+.bp-steps { font-family: 'JetBrains Mono', monospace; font-size: 6.5px; color: #b45309; font-weight: 800; }
+.bp-fresh { font-family: 'JetBrains Mono', monospace; font-size: 6.5px; color: #c4bdb0; }
+.bp-dupe  { font-family: 'JetBrains Mono', monospace; font-size: 6px; color: #8b8578; }
+.bp-count {
+  margin-left: 7px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  color: #9ca8bd;
+}
+.bp-foot {
+  padding: 7px 12px 9px;
+  border-top: 1px solid #e6e1d5;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7.5px;
+  color: #8b8578;
+  text-align: center;
+}
+
+.dcs-body { padding: 10px 12px 12px; }
+.dcs-line { font-size: 9.5px; color: #3a3a4a; line-height: 1.5; }
+.dcs-terms { margin: 7px 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; }
+.dcs-terms li { font-size: 9px; color: #6b7280; line-height: 1.4; }
+.dcs-terms b { color: #1a1a2e; font-weight: 800; }
+.dcs-warn {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  font-weight: 700;
+  color: #92400e;
+  margin-bottom: 9px;
+}
+.dcs-go {
+  width: 100%;
+  background: #a855f7;
+  border: none;
+  border-radius: 7px;
+  padding: 9px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+  cursor: pointer;
+}
+.dcs-go:hover:not(:disabled) { background: #9333ea; }
+.dcs-go:disabled { opacity: 0.6; cursor: default; }
+
+.pw-buddy-popup-swap {
+  margin-top: 6px;
+  background: none;
+  border: none;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  font-weight: 700;
+  color: #6366f1;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* buddy picker: tier tiles, then the grid, then one Pokémon */
+.bp-back {
+  background: rgba(255,203,5,0.12);
+  border: none;
+  border-radius: 5px;
+  color: #FFCB05;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 8px 3px;
+  margin-right: 7px;
+  cursor: pointer;
+}
+.bp-back:hover { background: rgba(255,203,5,0.25); }
+
+.bp-tiers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 11px 12px; }
+.bp-tier {
+  border: 1.5px solid;
+  border-radius: 9px;
+  padding: 11px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  cursor: pointer;
+}
+.bp-tier:hover:not(:disabled) { filter: brightness(0.96); }
+.bp-tier:disabled { opacity: 0.4; cursor: default; }
+.bp-tier-n { font-family: 'JetBrains Mono', monospace; font-size: 19px; font-weight: 900; line-height: 1; }
+.bp-tier-l { font-family: 'JetBrains Mono', monospace; font-size: 8.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
+
+.bp-stranded {
+  margin: 0 12px 12px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 7px;
+  padding: 7px 9px 8px;
+}
+.bp-stranded-txt {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  color: #92400e;
+  line-height: 1.5;
+}
+.bp-stranded-txt b { font-size: 9.5px; font-weight: 900; }
+.bp-stranded-btns { display: flex; gap: 5px; margin-top: 7px; }
+.bp-sbtn {
+  flex: 1;
+  background: #fff;
+  border: 1.5px solid #e0c173;
+  border-radius: 6px;
+  padding: 5px 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  font-weight: 800;
+  color: #92400e;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bp-sbtn:hover { background: #fef6e0; }
+.bp-sbtn-on { background: #16a34a; border-color: #15803d; color: #fff; }
+.bp-sbtn-vault { border-color: #c9c2b4; color: #4a4a58; }
+.bp-sbtn-vault:hover { background: #f4f1e9; }
+
+.bp-armed {
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-radius: 6px;
+  padding: 5px 8px;
+  margin-bottom: 7px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #15803d;
+  text-align: center;
+}
+
+.pw-buddy-maxed {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 800;
+  color: #8b8578;
+  text-align: center;
+  margin: 4px 0 7px;
+}
+
+.bp-cell-maxed { opacity: 0.4; cursor: default; }
+.bp-cell-maxed:hover { border-color: #e4dfd4; }
+
+.bp-detail { display: flex; align-items: center; gap: 12px; margin-bottom: 9px; }
+.bp-detail-sprite { width: 68px; height: 68px; image-rendering: pixelated; }
+.bp-detail-steps { display: flex; flex-direction: column; }
+.bp-detail-n { font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 900; color: #1a1a2e; line-height: 1.1; }
+.bp-detail-lbl { font-family: 'JetBrains Mono', monospace; font-size: 8px; color: #8b8578; }
+
+.bp-bar { background: #e7e3d9; border-radius: 4px; height: 7px; overflow: hidden; margin-bottom: 6px; }
+.bp-bar-fill { height: 100%; background: #FFCB05; transition: width 0.3s; }
+
+.bp-maxed {
+  background: #f4f1e9;
+  border: 1px solid #ddd8cc;
+  border-radius: 6px;
+  padding: 6px 9px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8.5px;
+  color: #8b8578;
+  margin-bottom: 9px;
+}
+.bp-make { background: #FFCB05; color: #1a1a2e; margin-top: 4px; }
+.bp-make:hover:not(:disabled) { background: #e6b800; }
+
+.bp-carry-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.bp-carry-sprite { width: 48px; height: 48px; image-rendering: pixelated; }
+.bp-carry-name { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 900; color: #1a1a2e; text-transform: capitalize; }
+.bp-carry-now { font-family: 'JetBrains Mono', monospace; font-size: 8px; color: #8b8578; }
+.bp-carry-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 7px 0 9px; }
+.bp-carry-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: #fff;
+  border: 1px solid #e4dfd4;
+  border-radius: 20px;
+  padding: 2px 7px 2px 2px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7.5px;
+  font-weight: 700;
+  color: #6b7280;
+}
+.bp-carry-chip img { width: 20px; height: 20px; image-rendering: pixelated; }
+.bp-carry-go { background: #16a34a; }
+.bp-carry-go:hover:not(:disabled) { background: #15803d; }
+.bp-later {
+  width: 100%;
+  margin-top: 6px;
+  background: none;
+  border: none;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8.5px;
+  color: #8b8578;
+  text-decoration: underline;
+  cursor: pointer;
+}

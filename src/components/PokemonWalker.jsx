@@ -3000,6 +3000,35 @@ function RewardCardStack({ cards, title, onDone }) {
   );
 }
 
+// A Pokémon with nothing left to evolve into. undefined means the background
+// checker has not answered yet, which is not the same as "no".
+function isMaxEvolved(p) {
+  return (p.timesEvolved || 0) >= 2 || p.nextEvoDexId === null;
+}
+
+// Steps banked on a maxed Pokémon can never be spent, so they are stranded
+// until a buddy takes them on.
+function strandedSteps(pokemon, exceptUid) {
+  const from = (pokemon || []).filter(p =>
+    p.uid !== exceptUid && (p.buddySteps || 0) > 0 && isMaxEvolved(p));
+  return { from, total: from.reduce((n, p) => n + (p.buddySteps || 0), 0) };
+}
+
+// The four buckets the collection shows. A legendary claimed from a vault
+// milestone is stored as packTier 'epic', so it is identified by dexId.
+function buddyTierOf(p, legendaryDexIds) {
+  if (legendaryDexIds.has(Number(p.dexId))) return 'legendary';
+  if (p.packTier === 'epic' || p.packTier === 'legendary') return 'epic';
+  return p.packTier === 'rare' ? 'rare' : 'common';
+}
+
+const BUDDY_TIERS = [
+  { key: 'legendary', label: 'Legendary', color: '#d97706', bg: 'rgba(217,119,6,0.08)', border: 'rgba(217,119,6,0.35)' },
+  { key: 'epic',      label: 'Epic',      color: '#7c3aed', bg: 'rgba(124,58,237,0.08)', border: 'rgba(124,58,237,0.35)' },
+  { key: 'rare',      label: 'Rare',      color: '#2B50A1', bg: 'rgba(43,80,161,0.08)',  border: 'rgba(43,80,161,0.35)'  },
+  { key: 'common',    label: 'Common',    color: '#3d9e42', bg: 'rgba(61,158,66,0.08)',  border: 'rgba(61,158,66,0.35)'  },
+];
+
 // ─── The Evolve column ────────────────────────────────────────────────────
 // Shared by every tier. Legendaries are not special-cased: the ones that
 // cannot evolve resolve to "Does Not Evolve" through the same path as a
@@ -3654,6 +3683,11 @@ export default function PokemonWalker({ onStop }) {
   const [statGroup, setStatGroup] = useState('All');   // group filter inside the stats popup
   const [openBadgePanel, setOpenBadgePanel] = useState(null);
   const [topStat, setTopStat] = useState(null);           // stat id whose breakdown is open
+  const [showBuddyPicker, setShowBuddyPicker] = useState(false);
+  const [buddyPickTier, setBuddyPickTier] = useState(null);   // null = the tier tiles
+  const [buddyPickUid, setBuddyPickUid] = useState(null);     // null = the grid
+  const [buddyCarryArmed, setBuddyCarryArmed] = useState(false);  // stranded steps follow the next pick
+  const [showDaycareStart, setShowDaycareStart] = useState(false);
   const [vaultTab, setVaultTab] = useState('ladder');     // 'ladder' = free rungs, 'exchange' = priced
   const [badgeReveal, setBadgeReveal] = useState(null);   // {key, month, cards}
   const [claimingBadge, setClaimingBadge] = useState(null);
@@ -4664,6 +4698,46 @@ export default function PokemonWalker({ onStop }) {
   // ─── Set / unset buddy ────────────────────────────────────────────────
   const handleSetBuddy = (uid) => {
     setAppState(prev => ({ ...prev, buddy: prev.buddy === uid ? null : uid }));
+  };
+
+  // Moves every stranded step onto one Pokémon. The sources are zeroed in the
+  // same update, so this cannot be run twice for the same steps.
+  const handleCarryStrandedSteps = (uid) => {
+    setAppState(prev => {
+      const { from, total } = strandedSteps(prev.pokemon, uid);
+      if (!total) return prev;   // nothing stranded, or only on the target itself
+      const ids = new Set(from.map(p => p.uid));
+      return {
+        ...prev,
+        pokemon: prev.pokemon.map(p =>
+          ids.has(p.uid) ? { ...p, buddySteps: 0 }
+          : p.uid === uid ? { ...p, buddySteps: (p.buddySteps || 0) + total }
+          : p),
+        challengeLog: [{ date: todayString(), type: 'milestone', tier: null,
+          outcome: `Carried ${total.toLocaleString()} stranded steps from ${from.length} maxed Pokémon` },
+          ...(prev.challengeLog || [])],
+      };
+    });
+    setDeltaFlash('Stranded steps carried over');
+    setTimeout(() => setDeltaFlash(null), 3500);
+  };
+
+  const handleStrandedToVault = () => {
+    setAppState(prev => {
+      const { from, total } = strandedSteps(prev.pokemon, null);
+      if (!total) return prev;
+      const ids = new Set(from.map(p => p.uid));
+      return {
+        ...prev,
+        pokemon: prev.pokemon.map(p => (ids.has(p.uid) ? { ...p, buddySteps: 0 } : p)),
+        stepVault: (prev.stepVault || 0) + total,
+        challengeLog: [{ date: todayString(), type: 'milestone', tier: null,
+          outcome: `Banked ${total.toLocaleString()} stranded steps from ${from.length} maxed Pokémon into the vault` },
+          ...(prev.challengeLog || [])],
+      };
+    });
+    setDeltaFlash('Stranded steps banked to the vault');
+    setTimeout(() => setDeltaFlash(null), 3500);
   };
 
   // ─── Evolve buddy via 50k buddy steps ────────────────────────────────
@@ -6188,6 +6262,203 @@ export default function PokemonWalker({ onStop }) {
           <button className="pw-pack-warning-dismiss" onClick={() => setStepsWarning(false)}>✕</button>
         </div>
       )}
+      {showBuddyPicker && (() => {
+        const close = () => { setShowBuddyPicker(false); setBuddyPickTier(null); setBuddyPickUid(null); setBuddyCarryArmed(false); };
+        const legDex = new Set(
+          LEGENDARY_MILESTONES
+            .filter(m => (appState.claimedVaultMilestones || []).includes(`legendary:${m.steps}`))
+            .map(m => Number(m.dexId))
+        );
+        // every Pokémon, not one per species: handleCatch appends a separate
+        // entry per catch and each banks its own steps, so two Pikachus are
+        // different buddies
+        const all = appState.pokemon || [];
+        const byTier = k => all.filter(p => buddyTierOf(p, legDex) === k)
+          .sort((x, y) => (y.buddySteps || 0) - (x.buddySteps || 0));
+
+        // ── step 2b: one Pokémon, with what it already holds ──
+        const chosen = buddyPickUid ? all.find(p => p.uid === buddyPickUid) : null;
+        if (chosen) {
+          const maxed = isMaxEvolved(chosen);
+          const cost = (chosen.timesEvolved || 0) === 0 ? 50000 : 100000;
+          const banked = chosen.buddySteps || 0;
+          const pct = Math.min(100, (banked / cost) * 100);
+          const { total: carry } = strandedSteps(all, chosen.uid);
+          return (
+            <div className="pw-popup-overlay" onClick={close}>
+              <div className="bp-modal bp-modal-sm" onClick={e => e.stopPropagation()}>
+                <div className="bp-header">
+                  <button className="bp-back" onClick={() => setBuddyPickUid(null)}>‹</button>
+                  <span className="bp-title">{chosen.name}</span>
+                  <button className="bp-close" onClick={close}>✕</button>
+                </div>
+                <div className="dcs-body">
+                  <div className="bp-detail">
+                    <img src={chosen.sprite} alt="" className="bp-detail-sprite" />
+                    <div className="bp-detail-steps">
+                      <span className="bp-detail-n">{fmtFull(banked)}</span>
+                      <span className="bp-detail-lbl">steps already banked</span>
+                    </div>
+                  </div>
+                  {maxed ? (
+                    <div className="bp-maxed">Fully evolved — steps banked here can't be spent.</div>
+                  ) : (
+                    <>
+                      <div className="bp-bar"><div className="bp-bar-fill" style={{ width: `${pct}%` }} /></div>
+                      <div className="dcs-line">
+                        {banked >= cost
+                          ? 'Ready to evolve as soon as it is your buddy.'
+                          : `${fmtFull(cost - banked)} more to evolve (${fmtFull(cost)} total).`}
+                      </div>
+                    </>
+                  )}
+                  {buddyCarryArmed && carry > 0 && (
+                    <div className="bp-armed">+{fmtFull(carry)} stranded steps will move across</div>
+                  )}
+                  <button
+                    className="dcs-go bp-make"
+                    onClick={() => {
+                      handleSetBuddy(chosen.uid);
+                      // already confirmed on the way in, so no second prompt
+                      if (buddyCarryArmed && carry > 0) handleCarryStrandedSteps(chosen.uid);
+                      close();
+                    }}
+                  >
+                    {chosen.uid === appState.buddy ? 'Keep as buddy' : 'Make buddy'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        // ── step 2a: the Pokémon in one tier ──
+        if (buddyPickTier) {
+          const meta = BUDDY_TIERS.find(t => t.key === buddyPickTier);
+          const list = byTier(buddyPickTier);
+          const dupes = {};
+          list.forEach(p => { dupes[Number(p.dexId)] = (dupes[Number(p.dexId)] || 0) + 1; });
+          return (
+            <div className="pw-popup-overlay" onClick={close}>
+              <div className="bp-modal" onClick={e => e.stopPropagation()}>
+                <div className="bp-header">
+                  <button className="bp-back" onClick={() => setBuddyPickTier(null)}>‹</button>
+                  <span className="bp-title" style={{ color: meta.color }}>{meta.label}</span>
+                  <span className="bp-count">{list.length}</span>
+                  <button className="bp-close" onClick={close}>✕</button>
+                </div>
+                {list.length === 0 ? (
+                  <div className="sh-empty">Nothing in this tier yet.</div>
+                ) : (
+                  <div className="bp-grid">
+                    {list.map(p => {
+                      const maxed = isMaxEvolved(p);
+                      const cost = (p.timesEvolved || 0) === 0 ? 50000 : 100000;
+                      const banked = p.buddySteps || 0;
+                      return (
+                        <button
+                          key={p.uid}
+                          // a maxed Pokémon can bank steps but never spend them, so it
+                          // cannot be chosen — its steps are carried off instead
+                          disabled={maxed}
+                          className={`bp-cell${p.uid === appState.buddy ? ' bp-cell-on' : ''}${maxed ? ' bp-cell-maxed' : ''}`}
+                          onClick={() => setBuddyPickUid(p.uid)}
+                        >
+                          {p.sprite && <img src={p.sprite} alt="" loading="lazy" />}
+                          <span className="bp-name">{p.name}</span>
+                          {maxed
+                            ? <span className="bp-fresh">max evolution</span>
+                            : <span className="bp-steps">{fmtNum(Math.max(0, cost - banked))} to evolve</span>}
+                          {dupes[Number(p.dexId)] > 1 && p.timesEvolved > 0 && (
+                            <span className="bp-dupe">evolved ×{p.timesEvolved}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="bp-foot">Greyed out means fully evolved — it can't take the steps anywhere.</div>
+              </div>
+            </div>
+          );
+        }
+
+        // ── step 1: the tiers ──
+        const { total: strandedTotal, from: strandedFrom } = strandedSteps(all, null);
+        return (
+          <div className="pw-popup-overlay" onClick={close}>
+            <div className="bp-modal bp-modal-sm" onClick={e => e.stopPropagation()}>
+              <div className="bp-header">
+                <span className="bp-title">Choose a buddy</span>
+                <span className="bp-count">{all.length}</span>
+                <button className="bp-close" onClick={close}>✕</button>
+              </div>
+              <div className="bp-tiers">
+                {BUDDY_TIERS.map(t => {
+                  const list = byTier(t.key);
+                  return (
+                    <button
+                      key={t.key}
+                      className="bp-tier"
+                      style={{ background: t.bg, borderColor: t.border }}
+                      disabled={list.length === 0}
+                      onClick={() => setBuddyPickTier(t.key)}
+                    >
+                      <span className="bp-tier-n" style={{ color: t.color }}>{list.length}</span>
+                      <span className="bp-tier-l" style={{ color: t.color }}>{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {strandedTotal > 0 && (
+                <div className="bp-stranded">
+                  <div className="bp-stranded-txt">
+                    <b>{fmtFull(strandedTotal)}</b> steps stranded on {strandedFrom.length} fully
+                    evolved Pokémon — nothing there can ever spend them.
+                  </div>
+                  <div className="bp-stranded-btns">
+                    <button
+                      className={`bp-sbtn${buddyCarryArmed ? ' bp-sbtn-on' : ''}`}
+                      onClick={() => setBuddyCarryArmed(v => !v)}
+                    >
+                      {buddyCarryArmed ? '✓ moving to your pick' : 'Move to new buddy'}
+                    </button>
+                    <button className="bp-sbtn bp-sbtn-vault" onClick={() => { handleStrandedToVault(); close(); }}>
+                      Move to vault
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+      {showDaycareStart && (
+        <div className="pw-popup-overlay" onClick={() => setShowDaycareStart(false)}>
+          <div className="bp-modal bp-modal-sm" onClick={e => e.stopPropagation()}>
+            <div className="bp-header">
+              <span className="bp-title">🥚 Start a Day Care?</span>
+              <button className="bp-close" onClick={() => setShowDaycareStart(false)}>✕</button>
+            </div>
+            <div className="dcs-body">
+              <div className="dcs-line">A random Pokémon is placed in the Day Care — you don't choose which.</div>
+              <ul className="dcs-terms">
+                <li><b>50,000</b> steps to hatch it into a Rare Pack</li>
+                <li><b>10 days</b> before the attempt times out</li>
+                <li><b>3 day</b> cooldown once it ends, either way</li>
+              </ul>
+              <div className="dcs-warn">The clock starts today — there is no pausing it.</div>
+              <button
+                className="dcs-go"
+                disabled={startingDaycare}
+                onClick={async () => { await handleStartDaycare(); setShowDaycareStart(false); }}
+              >
+                {startingDaycare ? 'Starting…' : 'Start Day Care'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {topStat && (() => {
         const st = statById(topStat);
         const rows = st?.top ? st.top(statsContext(appState)) : [];
@@ -6442,8 +6713,8 @@ export default function PokemonWalker({ onStop }) {
                       <div className="pw-rings-row">
                       <div
                         className={`pw-buddy-ring-wrap${buddyPoke ? ' has-buddy' : ''}`}
-                        onClick={() => buddyPoke && setShowBuddyDetail(p => !p)}
-                        title={buddyPoke ? 'Click to see steps' : 'Set a buddy from your Pokémon'}
+                        onClick={() => (buddyPoke ? setShowBuddyDetail(p => !p) : setShowBuddyPicker(true))}
+                        title={buddyPoke ? 'Click to see steps' : 'Click to pick a buddy'}
                       >
                         <div className="pw-buddy-ring" style={{ background: ringGradient }}>
                           <div className="pw-buddy-ring-inner">
@@ -6458,28 +6729,45 @@ export default function PokemonWalker({ onStop }) {
                             <div className="pw-buddy-popup-backdrop" onClick={e => { e.stopPropagation(); setShowBuddyDetail(false); }} />
                           <div className="pw-buddy-popup" onClick={e => e.stopPropagation()}>
                             <div className="pw-buddy-popup-name">{buddyPoke.name}</div>
-                            <div className="pw-buddy-popup-progress-row">
-                              <span className="pw-buddy-popup-done">{fmtFull(buddySteps)}</span>
-                              <span className="pw-buddy-popup-max">/ {buddyEvolveCost.toLocaleString()}</span>
-                            </div>
-                            <div className="pw-buddy-popup-bar">
-                              <div className="pw-buddy-popup-bar-fill" style={{ width: `${buddyPct.toFixed(1)}%`, background: ringColor }} />
-                            </div>
                             {(() => {
-                              const timesEvolved = buddyPoke?.timesEvolved || 0;
-                              const canEvolve = buddyNextEvoId !== null && timesEvolved < 2;
-                              if (buddyNextEvoId === undefined) return <div className="pw-buddy-popup-left">Checking evolution…</div>;
-                              if (!canEvolve) return <div className="pw-buddy-popup-left">Max Evolution</div>;
-                              if (buddySteps >= buddyEvolveCost) return (
-                                <button
-                                  className="pw-buddy-popup-evolve"
-                                  onClick={e => { e.stopPropagation(); handleBuddyEvolve(); }}
-                                  disabled={!!evolving}
-                                >
-                                  {evolving === appState.buddy ? 'Evolving…' : '✨ Ready to Evolve!'}
-                                </button>
+                              // Steps banked past the final evolution buy nothing, so showing a
+                              // count climbing toward a target that cannot be reached is a lie.
+                              const maxed = buddyNextEvoId !== undefined && isMaxEvolved({ ...buddyPoke, nextEvoDexId: buddyNextEvoId });
+                              if (maxed) return (
+                                <>
+                                  <div className="pw-buddy-maxed">Max evolution reached</div>
+                                  <button
+                                    className="pw-buddy-popup-evolve"
+                                    onClick={e => { e.stopPropagation(); setShowBuddyDetail(false); setShowBuddyPicker(true); }}
+                                  >Swap buddy</button>
+                                </>
                               );
-                              return <div className="pw-buddy-popup-left">{fmtFull(buddyEvolveCost - buddySteps)} steps left to evolve</div>;
+                              return (
+                                <>
+                                  <div className="pw-buddy-popup-progress-row">
+                                    <span className="pw-buddy-popup-done">{fmtFull(buddySteps)}</span>
+                                    <span className="pw-buddy-popup-max">/ {buddyEvolveCost.toLocaleString()}</span>
+                                  </div>
+                                  <div className="pw-buddy-popup-bar">
+                                    <div className="pw-buddy-popup-bar-fill" style={{ width: `${buddyPct.toFixed(1)}%`, background: ringColor }} />
+                                  </div>
+                                  {buddyNextEvoId === undefined
+                                    ? <div className="pw-buddy-popup-left">Checking evolution…</div>
+                                    : buddySteps >= buddyEvolveCost
+                                    ? <button
+                                        className="pw-buddy-popup-evolve"
+                                        onClick={e => { e.stopPropagation(); handleBuddyEvolve(); }}
+                                        disabled={!!evolving}
+                                      >
+                                        {evolving === appState.buddy ? 'Evolving…' : '✨ Ready to Evolve!'}
+                                      </button>
+                                    : <div className="pw-buddy-popup-left">{fmtFull(buddyEvolveCost - buddySteps)} steps left to evolve</div>}
+                                  <button
+                                    className="pw-buddy-popup-swap"
+                                    onClick={e => { e.stopPropagation(); setShowBuddyDetail(false); setShowBuddyPicker(true); }}
+                                  >swap buddy</button>
+                                </>
+                              );
                             })()}
                           </div>
                           </>
@@ -6494,15 +6782,17 @@ export default function PokemonWalker({ onStop }) {
                         const dcGradient = dc.status === 'active'
                           ? `conic-gradient(from -90deg, ${dcColor} ${dcPct.toFixed(1)}%, rgba(168,85,247,0.15) ${dcPct.toFixed(1)}%)`
                           : 'conic-gradient(rgba(168,85,247,0.12) 0%, rgba(168,85,247,0.12) 100%)';
-                        const isClickable = dc.status !== 'available';
+                        // every state is now actionable — available offers a start, the
+                        // other two open the detail they always did
+                        const isClickable = true;
                         const daysLeft = dc.status === 'active' ? Math.max(0, 10 - daysBetween(dc.startDate, todayString())) : null;
                         const cooldownDays = dc.status === 'cooldown' && dc.cooldownUntil ? Math.max(0, daysBetween(todayString(), dc.cooldownUntil)) : 0;
 
                         return (
                           <div
                             className={`pw-daycare-ring-wrap${isClickable ? ' pw-daycare-clickable' : ''}${dc.status === 'cooldown' ? ' pw-daycare-cooldown' : ''}`}
-                            onClick={() => isClickable && setShowDaycareDetail(p => !p)}
-                            title={isClickable ? 'Click for details' : 'Start from Objectives'}
+                            onClick={() => (dc.status === 'available' ? setShowDaycareStart(true) : setShowDaycareDetail(p => !p))}
+                            title={dc.status === 'available' ? 'Click to start a Day Care' : 'Click for details'}
                           >
                             <div className="pw-daycare-ring" style={{ background: dcGradient }}>
                               <div className="pw-daycare-ring-inner">
