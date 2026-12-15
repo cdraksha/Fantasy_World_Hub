@@ -6250,30 +6250,6 @@
   cursor: pointer;
   margin-top: 6px;
 }
-/* ── A day or quota challenge abandoned for a week ── */
-.dcf {
-  margin: 4px 0 2px;
-  background: #fef2f2;
-  border: 1.5px solid #fca5a5;
-  border-radius: 7px;
-  padding: 7px 9px;
-}
-.dcf-head {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 9.5px;
-  font-weight: 900;
-  color: #b91c1c;
-  margin-bottom: 3px;
-}
-.dcf-text { font-size: 8.5px; color: #7f1d1d; line-height: 1.5; }
-.dcf-text b { font-weight: 800; }
-.dcf-loss {
-  margin-top: 4px;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 8px;
-  font-weight: 700;
-  color: #991b1b;
-}
 /* always on, so the rule is visible long before it bites */
 .dcf-rule {
   display: flex;
@@ -6561,13 +6537,11 @@
 }
 .pw-buddy-swap:hover { background: #fffdf3; border-color: #FFCB05; }
 .pw-buddy-swap i { font-style: normal; font-size: 7px; color: #a39c8d; }
-
 .pw-buddy-swaplist {
   margin-top: 6px;
   border-top: 1px solid #ddd8cc;
   padding-top: 6px;
 }
-
 /* stranded steps, reachable from the ring again */
 .bswap-stranded {
   background: #fffbeb;
@@ -6602,7 +6576,6 @@
 .bswap-sbtn:hover:not(:disabled) { background: #fef6e0; }
 .bswap-sbtn:disabled { opacity: 0.45; cursor: default; border-color: #ddd8cc; color: #8b8578; }
 .bswap-sbtn-on { background: #16a34a; border-color: #15803d; color: #fff; }
-
 /* tier tabs */
 .bswap-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .bswap-tab {
@@ -6624,7 +6597,6 @@
 .bswap-tab:hover:not(:disabled) { filter: brightness(0.97); }
 .bswap-tab:disabled { opacity: 0.35; cursor: default; }
 .bswap-tab-on i { opacity: 0.85; }
-
 .bswap-list {
   margin-top: 5px;
   max-height: 150px;
@@ -6848,7 +6820,6 @@
 .pkbox-count { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 900; color: #1a1a2e; flex-shrink: 0; margin-left: auto; }
 .pkbox-count i { font-style: normal; font-size: 8px; color: #a39c8d; }
 .pkbox-body { padding: 10px 12px 12px; }
-
 /* the Evolutions box is one big button */
 .pkbox-btn {
   display: flex;
@@ -6872,7 +6843,6 @@
   font-weight: 900;
 }
 .pkbox-arrow { color: #cfc8ba; font-size: 14px; }
-
 /* region chips */
 .pkreg { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 9px; }
 .pkreg-chip {
@@ -6891,7 +6861,6 @@
 .pkreg-chip:hover { border-color: #FFCB05; }
 .pkreg-on { background: #FFCB05; border-color: #e0b000; color: #1a1a2e; }
 .pkreg-on i { color: #7a6400; }
-
 .pkbox-toggle {
   width: 100%;
   display: flex;
@@ -6908,7 +6877,6 @@
   cursor: pointer;
 }
 .pkbox-toggle:hover { background: #f0ece2; }
-
 /* the dex list — every number in the region, owned or not */
 .pkdex-list { margin-top: 7px; display: flex; flex-direction: column; gap: 2px; max-height: 400px; overflow-y: auto; }
 .pkdex-list::-webkit-scrollbar { width: 4px; }
@@ -6952,7 +6920,6 @@
   align-items: center;
   justify-content: center;
 }
-
 /* PC boxes */
 .pcgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .pcbox {
@@ -6969,7 +6936,6 @@
 .pcbox:disabled { opacity: 0.35; cursor: default; }
 .pcbox-n { font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 900; line-height: 1; }
 .pcbox-l { font-family: 'JetBrains Mono', monospace; font-size: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; }
-
 .pc-row {
   display: flex;
   align-items: center;
@@ -6997,7 +6963,6 @@
   background: #f1ebfe;
 }
 .dexd-tag-buddy { color: #92400e; background: #fff3c4; }
-
 /* ── Evolutions popup, opened from under the Pokédex ── */
 .evo-open {
   width: 100%;
@@ -7025,7 +6990,6 @@
   font-size: 8.5px;
   font-weight: 900;
 }
-
 .evo-modal {
   background: #f5f3ed;
   border: 2px solid #1a1a2e;
@@ -7061,7 +7025,6 @@
   cursor: pointer;
 }
 .evo-close:hover { background: rgba(255,203,5,0.25); }
-
 .evo-list { overflow-y: auto; padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 3px; }
 .evo-row {
   display: flex;
@@ -7094,7 +7057,6 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
-
 .pw-popup-buddy-no {
   width: 100%;
   background: #f4f1e9;
@@ -7107,7 +7069,6 @@
   color: #8b8578;
   text-align: center;
 }
-
 /* ── Reach 95kg by New Year ── */
 .wg-goal { padding: 6px 0 2px; display: flex; flex-direction: column; gap: 7px; }
 .wg-goal-boxes { display: flex; gap: 5px; }

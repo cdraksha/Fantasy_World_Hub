@@ -3376,37 +3376,22 @@ function DayChallengeCard({ cfg, state, open, onToggle, onLog, onUndo, onClaim }
   const pct = (done / cfg.target) * 100;
   const loggedToday = c.lastLogDate === today;
   const complete = done >= cfg.target;
-  const failed = !!c.failedOn;
-  const idleLeft = failed ? 0
-    : Math.max(0, IDLE_FAIL_DAYS - daysBetween(c.lastLogDate || c.startedOn || today, today));
+  // a failed challenge drops off entirely — the loss is recorded in the log
+  if (c.failedOn) return null;
+  const idleLeft = Math.max(0, IDLE_FAIL_DAYS - daysBetween(c.lastLogDate || c.startedOn || today, today));
 
   return (
     <div className="gba-section">
       <button className="wc-toggle-btn" onClick={onToggle}>
         {cfg.icon} {cfg.title}
-        {failed
-          ? <span className="obj-pending-badge" style={{ background: '#fee2e2', color: '#b91c1c', borderColor: '#fca5a5' }}>Failed</span>
-          : complete
+        {complete
           ? <span className="obj-updated-badge">Claim!</span>
           : loggedToday
             ? <span className="obj-updated-badge">Logged Today</span>
             : <span className="obj-pending-badge">Log Today</span>}
       </button>
 
-      {open && failed && (
-        <div className="dcf">
-          <div className="dcf-head">Challenge failed</div>
-          <div className="dcf-text">
-            Nothing logged between {c.failedAfter} and {c.failedOn} — more than a week.
-            It stopped at <b>{done}</b> of {cfg.target} days and can't be resumed.
-          </div>
-          {c.releasedNames?.length
-            ? <div className="dcf-loss">−{c.releasedNames.length} common released: {c.releasedNames.join(', ')}</div>
-            : <div className="dcf-loss">−{IDLE_FAIL_PENALTY} common — none were left to release</div>}
-        </div>
-      )}
-
-      {open && !failed && (
+      {open && (
         <div style={{ padding: '4px 0' }}>
           {!complete && (
             <div className={`dcf-rule${idleLeft <= 3 ? ' dcf-rule-warn' : ''}`}>
@@ -9082,7 +9067,7 @@ export default function PokemonWalker({ onStop }) {
                       );
                     })()}
 
-                    {/* ── Surprise Challenges ── */}
+                    {/* ── Short Term Challenges ── */}
                     {/* ── Accountability — tracking programmes, never hidden ── */}
                     <div className="obj-category-label" style={{ marginTop: 10 }}>Accountability</div>
 
@@ -9379,7 +9364,7 @@ export default function PokemonWalker({ onStop }) {
                       );
                     })()}
 
-                    <div className="obj-category-label" style={{ marginTop: 10 }}>Surprise Challenges</div>
+                    <div className="obj-category-label" style={{ marginTop: 10 }}>Short Term Challenges</div>
 
                     {/* Wife Challenge — August 2026 only */}
                     {todayString().startsWith('2026-08') && <div className="gba-section">
@@ -9840,26 +9825,8 @@ export default function PokemonWalker({ onStop }) {
                       const c = appState[key] || initQuotaChallenge();
                       if (c.finalClaimed) return null;
                       const today = todayString();
-                      if (c.failedOn) return (
-                        <div className="gba-section" key={key}>
-                          <button className="wc-toggle-btn" onClick={() => setOpenQuotaPanel(o => (o === key ? null : key))}>
-                            {cfg.icon} {cfg.title}
-                            <span className="obj-pending-badge" style={{ background: '#fee2e2', color: '#b91c1c', borderColor: '#fca5a5' }}>Failed</span>
-                          </button>
-                          {openQuotaPanel === key && (
-                            <div className="dcf">
-                              <div className="dcf-head">Challenge failed</div>
-                              <div className="dcf-text">
-                                Nothing logged between {c.failedAfter} and {c.failedOn} — more than a week.
-                                It ended on <b>{quotaStats(c).cleanDays}</b> clean days and can't be resumed.
-                              </div>
-                              {c.releasedNames?.length
-                                ? <div className="dcf-loss">−{c.releasedNames.length} common released: {c.releasedNames.join(', ')}</div>
-                                : <div className="dcf-loss">−{IDLE_FAIL_PENALTY} common — none were left to release</div>}
-                            </div>
-                          )}
-                        </div>
-                      );
+                      // a failed challenge drops off — the loss is recorded in the log
+                      if (c.failedOn) return null;
                       const endDate = quotaEndDate(key);
                       const { cleanDays, streak } = quotaStats(c);
                       const notStarted = today < cfg.start;
