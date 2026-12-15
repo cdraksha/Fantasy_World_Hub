@@ -3780,6 +3780,7 @@ export default function PokemonWalker({ onStop }) {
   const [pcTier, setPcTier] = useState(null);            // which PC box is open
   const [showWeightGoalPanel, setShowWeightGoalPanel] = useState(false);
   const [buddySwapOpen, setBuddySwapOpen] = useState(false);
+  const [buddySwapTier, setBuddySwapTier] = useState(null);
   const [dexNames, setDexNames] = useState(pokedexNameCache || {});
   const [showDaycareStart, setShowDaycareStart] = useState(false);
   const [vaultTab, setVaultTab] = useState('ladder');     // 'ladder' = free rungs, 'exchange' = priced
@@ -6915,7 +6916,7 @@ export default function PokemonWalker({ onStop }) {
                         <div className="pw-buddy-ring-label">Buddy</div>
                         {showBuddyDetail && buddyPoke && (
                           <>
-                            <div className="pw-buddy-popup-backdrop" onClick={e => { e.stopPropagation(); setShowBuddyDetail(false); setBuddySwapOpen(false); }} />
+                            <div className="pw-buddy-popup-backdrop" onClick={e => { e.stopPropagation(); setShowBuddyDetail(false); setBuddySwapOpen(false); setBuddySwapTier(null); }} />
                           <div className="pw-buddy-popup" onClick={e => e.stopPropagation()}>
                             <div className="pw-buddy-popup-name">{buddyPoke.name}</div>
                             {(() => {
@@ -6964,31 +6965,92 @@ export default function PokemonWalker({ onStop }) {
                             })()}
 
                             {buddySwapOpen && (() => {
-                              // only Pokémon that can still evolve, matching the rule
-                              // everywhere else — steps on a maxed one go nowhere
-                              const picks = (appState.pokemon || [])
-                                .filter(p => p.uid !== appState.buddy && !isMaxEvolved(p))
-                                .sort((a, b) => (b.buddySteps || 0) - (a.buddySteps || 0));
+                              const legDex = new Set(
+                                LEGENDARY_MILESTONES
+                                  .filter(m => (appState.claimedVaultMilestones || []).includes(`legendary:${m.steps}`))
+                                  .map(m => Number(m.dexId))
+                              );
+                              const all = appState.pokemon || [];
+                              const byTier = k => all.filter(p => buddyTierOf(p, legDex) === k)
+                                .sort((x, y) => (y.buddySteps || 0) - (x.buddySteps || 0));
+                              const { total: strandedTotal, from: strandedFrom } = strandedSteps(all, null);
+
                               return (
                                 <div className="pw-buddy-swaplist">
-                                  {picks.length === 0 ? (
-                                    <div className="pw-buddy-swap-empty">Nothing else can evolve.</div>
-                                  ) : picks.map(p => (
-                                    <button
-                                      key={p.uid}
-                                      className="pw-buddy-swap-row"
-                                      onClick={e => {
-                                        e.stopPropagation();
-                                        handleSetBuddy(p.uid);
-                                        setBuddySwapOpen(false);
-                                        setShowBuddyDetail(false);
-                                      }}
-                                    >
-                                      {p.sprite && <img src={p.sprite} alt="" loading="lazy" />}
-                                      <span className="pw-buddy-swap-name">{p.name}</span>
-                                      <span className="pw-buddy-swap-steps">{fmtNum(p.buddySteps || 0)}</span>
-                                    </button>
-                                  ))}
+                                  {/* the stranded steps live here too — routing swap through
+                                      this dropdown otherwise made them unreachable */}
+                                  <div className={`bswap-stranded${strandedTotal > 0 ? '' : ' bswap-stranded-none'}`}>
+                                    <div className="bswap-stranded-txt">
+                                      <b>{fmtFull(strandedTotal)}</b> steps stranded
+                                      {strandedTotal > 0 ? ` on ${strandedFrom.length} maxed Pokémon` : ''}
+                                    </div>
+                                    <div className="bswap-stranded-btns">
+                                      <button
+                                        className={`bswap-sbtn${buddyCarryArmed ? ' bswap-sbtn-on' : ''}`}
+                                        disabled={strandedTotal === 0}
+                                        onClick={e => { e.stopPropagation(); setBuddyCarryArmed(v => !v); }}
+                                      >
+                                        {buddyCarryArmed ? '✓ to your pick' : 'To new buddy'}
+                                      </button>
+                                      <button
+                                        className="bswap-sbtn"
+                                        disabled={strandedTotal === 0}
+                                        onClick={e => { e.stopPropagation(); handleStrandedToVault(); }}
+                                      >
+                                        To vault
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  <div className="bswap-tabs">
+                                    {BUDDY_TIERS.map(t => {
+                                      const n = byTier(t.key).length;
+                                      return (
+                                        <button
+                                          key={t.key}
+                                          className={`bswap-tab${buddySwapTier === t.key ? ' bswap-tab-on' : ''}`}
+                                          disabled={n === 0}
+                                          style={buddySwapTier === t.key ? { background: t.color, borderColor: t.color, color: '#fff' } : { color: t.color, borderColor: t.border }}
+                                          onClick={e => { e.stopPropagation(); setBuddySwapTier(v => (v === t.key ? null : t.key)); }}
+                                        >
+                                          {t.label}<i>{n}</i>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+
+                                  {buddySwapTier && (() => {
+                                    const list = byTier(buddySwapTier);
+                                    return (
+                                      <div className="bswap-list">
+                                        {list.map(p => {
+                                          const maxed = isMaxEvolved(p);
+                                          const isNow = p.uid === appState.buddy;
+                                          return (
+                                            <button
+                                              key={p.uid}
+                                              className={`pw-buddy-swap-row${maxed ? ' bswap-row-maxed' : ''}${isNow ? ' bswap-row-now' : ''}`}
+                                              disabled={maxed || isNow}
+                                              onClick={e => {
+                                                e.stopPropagation();
+                                                handleSetBuddy(p.uid);
+                                                if (buddyCarryArmed) handleCarryStrandedSteps(p.uid);
+                                                setBuddySwapOpen(false);
+                                                setBuddySwapTier(null);
+                                                setShowBuddyDetail(false);
+                                              }}
+                                            >
+                                              {p.sprite && <img src={p.sprite} alt="" loading="lazy" />}
+                                              <span className="pw-buddy-swap-name">{p.name}</span>
+                                              <span className="pw-buddy-swap-steps">
+                                                {maxed ? 'maxed' : isNow ? 'current' : fmtNum(p.buddySteps || 0)}
+                                              </span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
                               );
                             })()}
