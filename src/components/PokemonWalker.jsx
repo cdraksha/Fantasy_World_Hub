@@ -3779,6 +3779,7 @@ export default function PokemonWalker({ onStop }) {
   const [showDexList, setShowDexList] = useState(false);
   const [pcTier, setPcTier] = useState(null);            // which PC box is open
   const [showWeightGoalPanel, setShowWeightGoalPanel] = useState(false);
+  const [buddySwapOpen, setBuddySwapOpen] = useState(false);
   const [dexNames, setDexNames] = useState(pokedexNameCache || {});
   const [showDaycareStart, setShowDaycareStart] = useState(false);
   const [vaultTab, setVaultTab] = useState('ladder');     // 'ladder' = free rungs, 'exchange' = priced
@@ -6914,7 +6915,7 @@ export default function PokemonWalker({ onStop }) {
                         <div className="pw-buddy-ring-label">Buddy</div>
                         {showBuddyDetail && buddyPoke && (
                           <>
-                            <div className="pw-buddy-popup-backdrop" onClick={e => { e.stopPropagation(); setShowBuddyDetail(false); }} />
+                            <div className="pw-buddy-popup-backdrop" onClick={e => { e.stopPropagation(); setShowBuddyDetail(false); setBuddySwapOpen(false); }} />
                           <div className="pw-buddy-popup" onClick={e => e.stopPropagation()}>
                             <div className="pw-buddy-popup-name">{buddyPoke.name}</div>
                             {(() => {
@@ -6925,9 +6926,11 @@ export default function PokemonWalker({ onStop }) {
                                 <>
                                   <div className="pw-buddy-maxed">Max evolution reached</div>
                                   <button
-                                    className="pw-buddy-popup-evolve"
-                                    onClick={e => { e.stopPropagation(); setShowBuddyDetail(false); setShowBuddyPicker(true); }}
-                                  >Swap buddy</button>
+                                    className="pw-buddy-swap"
+                                    onClick={e => { e.stopPropagation(); setBuddySwapOpen(v => !v); }}
+                                  >
+                                    Swap buddy<i>{buddySwapOpen ? '▲' : '▼'}</i>
+                                  </button>
                                 </>
                               );
                               return (
@@ -6951,10 +6954,42 @@ export default function PokemonWalker({ onStop }) {
                                       </button>
                                     : <div className="pw-buddy-popup-left">{fmtFull(buddyEvolveCost - buddySteps)} steps left to evolve</div>}
                                   <button
-                                    className="pw-buddy-popup-swap"
-                                    onClick={e => { e.stopPropagation(); setShowBuddyDetail(false); setShowBuddyPicker(true); }}
-                                  >swap buddy</button>
+                                    className="pw-buddy-swap"
+                                    onClick={e => { e.stopPropagation(); setBuddySwapOpen(v => !v); }}
+                                  >
+                                    Swap buddy<i>{buddySwapOpen ? '▲' : '▼'}</i>
+                                  </button>
                                 </>
+                              );
+                            })()}
+
+                            {buddySwapOpen && (() => {
+                              // only Pokémon that can still evolve, matching the rule
+                              // everywhere else — steps on a maxed one go nowhere
+                              const picks = (appState.pokemon || [])
+                                .filter(p => p.uid !== appState.buddy && !isMaxEvolved(p))
+                                .sort((a, b) => (b.buddySteps || 0) - (a.buddySteps || 0));
+                              return (
+                                <div className="pw-buddy-swaplist">
+                                  {picks.length === 0 ? (
+                                    <div className="pw-buddy-swap-empty">Nothing else can evolve.</div>
+                                  ) : picks.map(p => (
+                                    <button
+                                      key={p.uid}
+                                      className="pw-buddy-swap-row"
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        handleSetBuddy(p.uid);
+                                        setBuddySwapOpen(false);
+                                        setShowBuddyDetail(false);
+                                      }}
+                                    >
+                                      {p.sprite && <img src={p.sprite} alt="" loading="lazy" />}
+                                      <span className="pw-buddy-swap-name">{p.name}</span>
+                                      <span className="pw-buddy-swap-steps">{fmtNum(p.buddySteps || 0)}</span>
+                                    </button>
+                                  ))}
+                                </div>
                               );
                             })()}
                           </div>
