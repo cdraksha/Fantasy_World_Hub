@@ -292,6 +292,29 @@ const SINGAPORE_DATE_LABEL = 'Oct 12, 2026';
 // ─── December 2026: a spread of step days, nested ────────────────────────
 // A day counts toward every tier it clears, so a 15k day is also a 13k, a 10k
 // and an 8k. Twelve qualifying days in total, shaped by the harder tiers.
+// The lowest weigh-in dated on or before the deadline, and whether it cleared
+// the target. Derived from the log, so correcting a bad reading re-decides it.
+function weightGoalState(state, today) {
+  const hist = (state.weight?.history || []).filter(e => e.date <= WEIGHT_GOAL_BY);
+  const best = hist.reduce((b, e) => (b === null || e.kg < b.kg ? e : b), null);
+  const latest = [...(state.weight?.history || [])].sort((a, b) => (a.date < b.date ? -1 : 1)).pop() || null;
+  return {
+    best, latest,
+    won: !!best && best.kg <= WEIGHT_GOAL_KG,
+    over: today > WEIGHT_GOAL_BY,
+    toGo: latest ? Math.max(0, latest.kg - WEIGHT_GOAL_KG) : null,
+  };
+}
+
+// ─── Reach 95kg by New Year ───────────────────────────────────────────────
+// No penalty for missing it. Any weigh-in at or under the target on or before
+// the deadline wins it — the goal is touching 95, not sitting there on the day.
+const WEIGHT_GOAL_KG = 95;
+const WEIGHT_GOAL_BY = '2027-01-01';
+const WEIGHT_GOAL_REWARD = { common: 20, rare: 10, epic: 5 };
+const WEIGHT_GOAL_BUDDY_STEPS = 30000;
+const WEIGHT_GOAL_FREE_EVOS = 1;
+
 const DEC_MONTH = '2026-12';
 const DEC_MONTH_LABEL = 'December 2026';
 const DEC_TIERS = [
@@ -1289,6 +1312,7 @@ function defaultState(steps) {
     singaporeTrip: { claimedReward: false, penaltyApplied: false },
     novChallenge: { claimedReward: false, penaltyApplied: false },
     decChallenge: { claimedReward: false, penaltyApplied: false },
+    weightGoal: { claimedReward: false },
     buddyFrozenUntil: null,
     sweets: initQuotaChallenge(),
     rice: initQuotaChallenge(),
@@ -1440,6 +1464,7 @@ function loadState() {
     if (!saved.singaporeTrip) saved.singaporeTrip = { claimedReward: false, penaltyApplied: false };
     if (!saved.novChallenge) saved.novChallenge = { claimedReward: false, penaltyApplied: false };
     if (!saved.decChallenge) saved.decChallenge = { claimedReward: false, penaltyApplied: false };
+    if (!saved.weightGoal) saved.weightGoal = { claimedReward: false };
     if (saved.buddyFrozenUntil === undefined) saved.buddyFrozenUntil = null;
     Object.keys(QUOTA_CHALLENGES).forEach(k => { if (!saved[k]) saved[k] = initQuotaChallenge(); });
     if (!saved.rameez) saved.rameez = initRameez();
@@ -3753,6 +3778,7 @@ export default function PokemonWalker({ onStop }) {
   const [dexRegion, setDexRegion] = useState('Kanto');
   const [showDexList, setShowDexList] = useState(false);
   const [pcTier, setPcTier] = useState(null);            // which PC box is open
+  const [showWeightGoalPanel, setShowWeightGoalPanel] = useState(false);
   const [dexNames, setDexNames] = useState(pokedexNameCache || {});
   const [showDaycareStart, setShowDaycareStart] = useState(false);
   const [vaultTab, setVaultTab] = useState('ladder');     // 'ladder' = free rungs, 'exchange' = priced
@@ -5810,6 +5836,34 @@ export default function PokemonWalker({ onStop }) {
       };
     });
   };
+  const handleClaimWeightGoal = async () => {
+    if (appState.weightGoal?.claimedReward) return;
+    if (claimingRewardRef.current.has('weightGoal')) return;
+    claimingRewardRef.current.add('weightGoal');
+    try {
+      const granted = await grantPokemonByTier(WEIGHT_GOAL_REWARD, appState.pokemon.map(p => p.dexId));
+      setAppState(prev => {
+        if (prev.weightGoal?.claimedReward) return prev;
+        const fresh = granted.map(p => ({ uid: makeUID(), ...p, buddySteps: 0, caughtDate: todayString(), onTeam: false, count: 1 }));
+        // the buddy steps only land if there is a buddy to take them
+        const pokemon = [...prev.pokemon, ...fresh].map(p =>
+          p.uid === prev.buddy ? { ...p, buddySteps: (p.buddySteps || 0) + WEIGHT_GOAL_BUDDY_STEPS } : p);
+        return {
+          ...prev,
+          pokemon,
+          caughtDex: [...new Set([...(prev.caughtDex || []), ...granted.map(p => p.dexId)])],
+          freeEvolutionCredits: (prev.freeEvolutionCredits || 0) + WEIGHT_GOAL_FREE_EVOS,
+          weightGoal: { ...prev.weightGoal, claimedReward: true },
+          challengeLog: [{ date: todayString(), type: 'weightGoal', tier: 'epic',
+            outcome: `Reached ${WEIGHT_GOAL_KG}kg — 20 common + 10 rare + 5 epic + ${WEIGHT_GOAL_BUDDY_STEPS.toLocaleString()} buddy steps + ${WEIGHT_GOAL_FREE_EVOS} free evolution` },
+            ...(prev.challengeLog || [])],
+        };
+      });
+      setDeltaFlash(`${WEIGHT_GOAL_KG}kg reached — reward claimed!`);
+      setTimeout(() => setDeltaFlash(null), 5000);
+    } finally { claimingRewardRef.current.delete('weightGoal'); }
+  };
+
   const handleClaimDecReward = async () => {
     if (appState.decChallenge?.claimedReward) return;
     if (claimingRewardRef.current.has('decChallenge')) return;
@@ -9841,6 +9895,77 @@ export default function PokemonWalker({ onStop }) {
                       );
                     })}
 
+                    {!appState.weightGoal?.claimedReward && (() => {
+                      const today = todayString();
+                      const g = weightGoalState(appState, today);
+                      const daysLeft = Math.max(0, daysBetween(today, WEIGHT_GOAL_BY));
+                      const buddyPoke = appState.buddy ? appState.pokemon.find(p => p.uid === appState.buddy) : null;
+                      // nothing is lost by missing it, so once the date passes it
+                      // simply stops rather than charging anything
+                      if (g.over && !g.won) return null;
+                      return (
+                        <div className="gba-section">
+                          <button className="wc-toggle-btn" onClick={() => setShowWeightGoalPanel(p => !p)}>
+                            ⚖️ Reach {WEIGHT_GOAL_KG}kg
+                            {g.won
+                              ? <span className="obj-updated-badge">Claim!</span>
+                              : <span className="obj-active-badge">{g.toGo !== null ? `${g.toGo.toFixed(1)}kg to go` : 'No weigh-in yet'}</span>}
+                          </button>
+                          {showWeightGoalPanel && (
+                            <div className="wg-goal">
+                              <div className="wg-goal-boxes">
+                                <div className="wg-goal-box">
+                                  <span className="wg-goal-k">Target</span>
+                                  <span className="wg-goal-v">{WEIGHT_GOAL_KG}<i>kg</i></span>
+                                  <span className="wg-goal-s">by {fmtDMY(WEIGHT_GOAL_BY)}</span>
+                                </div>
+                                <div className="wg-goal-box">
+                                  <span className="wg-goal-k">Now</span>
+                                  <span className="wg-goal-v">{g.latest ? g.latest.kg.toFixed(1) : '—'}<i>kg</i></span>
+                                  <span className="wg-goal-s">{g.latest ? fmtDMY(g.latest.date) : 'nothing logged'}</span>
+                                </div>
+                                <div className="wg-goal-box">
+                                  <span className="wg-goal-k">{g.won ? 'Done' : 'To go'}</span>
+                                  <span className={`wg-goal-v${g.won ? ' wg-goal-win' : ''}`}>
+                                    {g.won ? '✓' : g.toGo !== null ? g.toGo.toFixed(1) : '—'}{!g.won && g.toGo !== null && <i>kg</i>}
+                                  </span>
+                                  <span className="wg-goal-s">{g.won ? `hit ${fmtDMY(g.best.date)}` : `${daysLeft} days left`}</span>
+                                </div>
+                              </div>
+
+                              <div className="wg-goal-reward">
+                                <span className="wg-goal-k">Reward</span>
+                                <span className="mb-chips">
+                                  <span className="mb-chip mb-chip-common">20 common</span>
+                                  <span className="mb-chip mb-chip-rare">10 rare</span>
+                                  <span className="mb-chip mb-chip-epic">5 epic</span>
+                                  <span className="mb-chip mb-chip-evo">{fmtNum(WEIGHT_GOAL_BUDDY_STEPS)} buddy steps</span>
+                                  <span className="mb-chip mb-chip-evo">{WEIGHT_GOAL_FREE_EVOS} free evolution</span>
+                                </span>
+                              </div>
+
+                              <div className="wg-goal-note">No penalty — missing it costs nothing.</div>
+
+                              {g.won && !buddyPoke && (
+                                <div className="dcf-rule dcf-rule-warn">
+                                  <span className="dcf-rule-k">Heads up</span>
+                                  <span className="dcf-rule-t">
+                                    No buddy set, so the {fmtNum(WEIGHT_GOAL_BUDDY_STEPS)} steps would go nowhere. Pick one first.
+                                  </span>
+                                </div>
+                              )}
+
+                              {g.won && (
+                                <button className="fast-claim-btn" onClick={handleClaimWeightGoal}>
+                                  🏆 {g.best.kg.toFixed(1)}kg reached — claim
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
                     {!(appState.decChallenge?.claimedReward || appState.decChallenge?.penaltyApplied) && (() => {
                       const today = todayString();
                       const notStarted = today.slice(0, 7) < DEC_MONTH;
@@ -10508,6 +10633,7 @@ export default function PokemonWalker({ onStop }) {
                         singaporeTrip: '✈️ Singapore Trip',
                         novChallenge: '📅 November 20/30 Challenge',
                         decChallenge: '🎄 December Step Spread',
+                        weightGoal: '⚖️ Reach 95kg',
                         sweets: '🍫 50 Day No Sweets',
                         ganji: '🍚 100 Day Ganji',
                         acv: '🍶 100 Day ACV PQR +',
