@@ -7268,3 +7268,48 @@
   color: #1f6b60;
   white-space: nowrap;
 }
+
+/* what a month's claim actually handed over */
+.mb-won-btn { width: 100%; cursor: pointer; gap: 8px; text-align: left; }
+.mb-won-btn:hover { background: #fffdf3; }
+.mb-won-btn span:first-child { flex: 1; }
+.mb-haul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 3px 0 5px 10px;
+  padding-left: 8px;
+  border-left: 2px solid var(--mb-line);
+}
+.mb-haul-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: #fff;
+  border: 1px solid #efebe1;
+  border-radius: 5px;
+  padding: 2px 8px;
+}
+.mb-haul-row img { width: 26px; height: 26px; flex-shrink: 0; }
+.mb-haul-ticket { width: 26px; text-align: center; font-size: 14px; flex-shrink: 0; }
+.mb-haul-name {
+  flex: 1;
+  min-width: 0;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  color: #1a1a2e;
+  text-transform: capitalize;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mb-haul-evo { background: #f0fbf8; border-color: #7fd4c4; }
+.vt-tier-evo { background: #2f9e8f; }
+.mb-haul-none {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  color: #a39c8d;
+  font-style: italic;
+  padding: 4px 2px;
+}

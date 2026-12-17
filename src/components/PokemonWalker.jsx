@@ -1296,6 +1296,7 @@ function defaultState(steps) {
     totalDistanceCovered: 0,
     homeStats: [...HOME_STATS_DEFAULT],
     monthBadges: {},              // '2026-12': ['silver','golden']
+    monthBadgeHaul: {},           // '2026-12': { silver: { pokemon: [...], freeEvolutions } }
     monthlyChallenge: null,
     claimedLegendaryMilestones: [],
     stepHistory: [],
@@ -1485,6 +1486,7 @@ function loadState() {
     if (!saved.claimedVaultMilestones) saved.claimedVaultMilestones = [];
     if (!saved.totalDistanceCovered) saved.totalDistanceCovered = 0;
     if (!saved.monthBadges) saved.monthBadges = {};
+    if (!saved.monthBadgeHaul) saved.monthBadgeHaul = {};
     // older saves predate the pickable stat boxes, and a stat removed from the
     // catalogue must not leave an empty slot behind
     saved.homeStats = (Array.isArray(saved.homeStats) ? saved.homeStats : HOME_STATS_DEFAULT)
@@ -3882,6 +3884,7 @@ export default function PokemonWalker({ onStop }) {
   const [statGroup, setStatGroup] = useState('All');   // group filter inside the stats popup
   const [openBadgePanel, setOpenBadgePanel] = useState(null);
   const [openBadgeHistory, setOpenBadgeHistory] = useState(null);
+  const [openBadgeMonth, setOpenBadgeMonth] = useState(null);
   const [topStat, setTopStat] = useState(null);           // stat id whose breakdown is open
   const [showBuddyPicker, setShowBuddyPicker] = useState(false);
   const [buddyPickTier, setBuddyPickTier] = useState(null);   // null = the tier tiles
@@ -4074,6 +4077,16 @@ export default function PokemonWalker({ onStop }) {
           caughtDex: [...new Set([...(prev.caughtDex || []), ...granted.map(p => p.dexId)])],
           freeEvolutionCredits: (prev.freeEvolutionCredits || 0) + owed.freeEvolutions,
           monthBadges: { ...(prev.monthBadges || {}), [month]: [...claimed, key] },
+          monthBadgeHaul: {
+            ...(prev.monthBadgeHaul || {}),
+            [month]: {
+              ...((prev.monthBadgeHaul || {})[month] || {}),
+              [key]: {
+                pokemon: granted.map(p => ({ name: p.name, tier: p.packTier, dexId: p.dexId })),
+                freeEvolutions: owed.freeEvolutions,
+              },
+            },
+          },
           challengeLog: [{ date: todayString(), type: `${key}Month`, tier: 'epic',
             outcome: `${cfg.title} — ${monthLabel(month)} — ${cfg.label}` }, ...(prev.challengeLog || [])],
         };
@@ -8382,14 +8395,55 @@ export default function PokemonWalker({ onStop }) {
                                   </button>
                                   {openBadgeHistory === key && (
                                     <div className="mb-won-list">
-                                      {wonMonths.map(m => (
-                                        <div className="mb-won-row" key={m}>
-                                          <span>{monthLabel(m)}</span>
-                                          {(appState.monthBadges?.[m] || []).includes(key)
-                                            ? <i className="mb-won-paid">claimed</i>
-                                            : <i className="mb-won-open">unclaimed</i>}
-                                        </div>
-                                      ))}
+                                      {wonMonths.map(m => {
+                                        const taken = (appState.monthBadges?.[m] || []).includes(key);
+                                        const haul = appState.monthBadgeHaul?.[m]?.[key];
+                                        const openRow = openBadgeMonth === `${key}:${m}`;
+                                        return (
+                                          <div key={m}>
+                                            <button
+                                              className="mb-won-row mb-won-btn"
+                                              onClick={() => setOpenBadgeMonth(v => (v === `${key}:${m}` ? null : `${key}:${m}`))}
+                                            >
+                                              <span>{monthLabel(m)}</span>
+                                              {taken ? <i className="mb-won-paid">claimed</i> : <i className="mb-won-open">unclaimed</i>}
+                                              <span className="log-section-chevron">{openRow ? '▲' : '▼'}</span>
+                                            </button>
+                                            {openRow && (
+                                              <div className="mb-haul">
+                                                {!taken ? (
+                                                  <div className="mb-haul-none">Not claimed yet — nothing received.</div>
+                                                ) : !haul ? (
+                                                  // claimed before the haul was recorded
+                                                  <div className="mb-haul-none">Claimed, but the list wasn't recorded at the time.</div>
+                                                ) : (
+                                                  <>
+                                                    {haul.pokemon.map((pk, i) => (
+                                                      <div className="mb-haul-row" key={i}>
+                                                        <img src={pokemonSpriteUrl(pk.dexId)} alt="" loading="lazy" />
+                                                        <span className="mb-haul-name">{pk.name}</span>
+                                                        <span className={`vt-tier vt-tier-${pk.tier}`}>
+                                                          {pk.tier.charAt(0).toUpperCase() + pk.tier.slice(1)}
+                                                        </span>
+                                                      </div>
+                                                    ))}
+                                                    {haul.freeEvolutions > 0 && (
+                                                      <div className="mb-haul-row mb-haul-evo">
+                                                        <span className="mb-haul-ticket">🎟</span>
+                                                        <span className="mb-haul-name">{freeEvoLabel(haul.freeEvolutions)}</span>
+                                                        <span className="vt-tier vt-tier-evo">PC</span>
+                                                      </div>
+                                                    )}
+                                                    {haul.pokemon.length === 0 && haul.freeEvolutions === 0 && (
+                                                      <div className="mb-haul-none">Nothing owed — a higher badge had already paid.</div>
+                                                    )}
+                                                  </>
+                                                )}
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
                                     </div>
                                   )}
                                 </>
