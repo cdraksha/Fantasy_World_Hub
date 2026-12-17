@@ -2755,11 +2755,49 @@ function monthBadgeStatus(state, month, cfg, todayDate) {
     month, total, clear, big, miss, lowest, inProgress,
     goal: cfg.everyDay ? total : cfg.need,
     bigOk, bodyOk,
-    // graded only once the month is over, so a better badge can still land
-    done: !inProgress && bodyOk && bigOk,
+    // a count badge lands the moment the count is reached; an every-day one
+    // cannot be judged until the month is walked out
+    done: (cfg.everyDay ? !inProgress : true) && bodyOk && bigOk,
     // only an every-day badge can be killed outright
     alive: cfg.everyDay ? !miss : true,
   };
+}
+
+// Every month this badge cleared, newest first.
+function badgeMonthsWon(state, cfg, todayDate) {
+  const months = new Set();
+  (state.stepHistory || []).forEach(e => { const m = e.date.slice(0, 7); if (m >= MONTH_BADGE_START) months.add(m); });
+  if (todayDate.slice(0, 7) >= MONTH_BADGE_START) months.add(todayDate.slice(0, 7));
+  return [...months].sort().reverse().filter(m => monthBadgeStatus(state, m, cfg, todayDate).done);
+}
+
+// What a month has already been paid, as the cumulative total of the best
+// badge claimed in it. Rewards are totals, so claiming a higher badge later
+// owes only the difference — claim as you climb without paying a base twice.
+function paidSoFar(claimedKeys) {
+  let best = null;
+  (claimedKeys || []).forEach(k => {
+    if (MONTH_BADGES[k] && (!best || MONTH_BADGES[k].rank > MONTH_BADGES[best].rank)) best = k;
+  });
+  const cfg = best ? MONTH_BADGES[best] : null;
+  return {
+    best,
+    rank: cfg ? cfg.rank : 0,
+    grant: cfg ? cfg.grant : {},
+    freeEvolutions: cfg ? cfg.freeEvolutions : 0,
+  };
+}
+
+// What is still owed for `key` given what the month has already paid.
+function owedFor(key, claimedKeys) {
+  const cfg = MONTH_BADGES[key];
+  const paid = paidSoFar(claimedKeys);
+  const grant = {};
+  Object.entries(cfg.grant).forEach(([t, n]) => {
+    const left = n - (paid.grant[t] || 0);
+    if (left > 0) grant[t] = left;
+  });
+  return { grant, freeEvolutions: Math.max(0, cfg.freeEvolutions - paid.freeEvolutions) };
 }
 
 // The best badge a month earned, which is the only one that pays.
@@ -3823,6 +3861,7 @@ export default function PokemonWalker({ onStop }) {
   const [showStatPicker, setShowStatPicker] = useState(false);
   const [statGroup, setStatGroup] = useState('All');   // group filter inside the stats popup
   const [openBadgePanel, setOpenBadgePanel] = useState(null);
+  const [openBadgeHistory, setOpenBadgeHistory] = useState(null);
   const [topStat, setTopStat] = useState(null);           // stat id whose breakdown is open
   const [showBuddyPicker, setShowBuddyPicker] = useState(false);
   const [buddyPickTier, setBuddyPickTier] = useState(null);   // null = the tier tiles
@@ -3992,24 +4031,28 @@ export default function PokemonWalker({ onStop }) {
   const handleClaimMonthBadge = async (key, month) => {
     const guard = `badge-${key}-${month}`;
     if (claimingRewardRef.current.has(guard)) return;
-    // one grade per month: the rewards are cumulative totals, so paying a
-    // second badge for the same month would pay its base twice
-    if ((appState.monthBadges?.[month] || []).length) return;
+    const already = appState.monthBadges?.[month] || [];
+    if (already.includes(key)) return;
+    // claiming down the ladder would owe nothing, so it is not offered
+    if (MONTH_BADGES[key].rank <= paidSoFar(already).rank) return;
     const cfg = MONTH_BADGES[key];
+    // only the difference: a month that already paid Steel owes Gold minus Steel
+    const owed = owedFor(key, already);
     claimingRewardRef.current.add(guard);
     setClaimingBadge(guard);
     try {
-      const granted = await grantPokemonByTier(cfg.grant, appState.pokemon.map(p => p.dexId));
+      const granted = await grantPokemonByTier(owed.grant, appState.pokemon.map(p => p.dexId));
       let wrote = false;
       setAppState(prev => {
         const claimed = prev.monthBadges?.[month] || [];
-        if (claimed.length) return prev;             // a second tap got here first
+        if (claimed.includes(key)) return prev;            // a second tap got here first
+        if (cfg.rank <= paidSoFar(claimed).rank) return prev;
         wrote = true;
         return {
           ...prev,
           pokemon: [...prev.pokemon, ...granted.map(p => ({ uid: makeUID(), ...p, buddySteps: 0, caughtDate: todayString(), onTeam: false, count: 1 }))],
           caughtDex: [...new Set([...(prev.caughtDex || []), ...granted.map(p => p.dexId)])],
-          freeEvolutionCredits: (prev.freeEvolutionCredits || 0) + cfg.freeEvolutions,
+          freeEvolutionCredits: (prev.freeEvolutionCredits || 0) + owed.freeEvolutions,
           monthBadges: { ...(prev.monthBadges || {}), [month]: [...claimed, key] },
           challengeLog: [{ date: todayString(), type: `${key}Month`, tier: 'epic',
             outcome: `${cfg.title} — ${monthLabel(month)} — ${cfg.label}` }, ...(prev.challengeLog || [])],
@@ -8150,22 +8193,30 @@ export default function PokemonWalker({ onStop }) {
                       const prevMonth = addDays(`${thisMonth}-01`, -1).slice(0, 7);
                       const st = monthBadgeStatus(appState, liveMonth, cfg, today);
 
-                      // Only the best badge a finished month earned pays, because the
-                      // rewards are cumulative totals — the ones below are inside it.
-                      const settled = !notStarted && prevMonth >= MONTH_BADGE_START ? prevMonth : null;
-                      const topPrev = settled ? topBadgeFor(appState, settled, today) : null;
-                      const alreadyPaid = settled ? (appState.monthBadges?.[settled] || []).length > 0 : false;
-                      const prevStatus = settled ? monthBadgeStatus(appState, settled, cfg, today) : null;
-                      const payable = topPrev === key && !alreadyPaid ? settled : null;
-                      // earned last month, but a better badge covers it
-                      const covered = prevStatus?.done && topPrev !== key ? MONTH_BADGES[topPrev] : null;
+                      // Claimable the moment it lands. Rewards are cumulative totals, so
+                      // climbing to a higher badge later owes only the difference — the
+                      // base is never paid twice.
+                      const prevMonthOk = !notStarted && prevMonth >= MONTH_BADGE_START ? prevMonth : null;
+                      const prevStatus = prevMonthOk ? monthBadgeStatus(appState, prevMonthOk, cfg, today) : null;
+                      const claimedIn = m => (appState.monthBadges?.[m] || []).includes(key);
+                      const canClaim = m => {
+                        const list = appState.monthBadges?.[m] || [];
+                        return !list.includes(key) && cfg.rank > paidSoFar(list).rank;
+                      };
+                      const payable =
+                        (st.done && !notStarted && canClaim(liveMonth)) ? liveMonth
+                        : (prevStatus?.done && canClaim(prevMonthOk)) ? prevMonthOk
+                        : null;
+                      const claimedMonth = claimedIn(liveMonth) ? liveMonth
+                        : (prevMonthOk && claimedIn(prevMonthOk) ? prevMonthOk : null);
+                      // earned, but a higher grade already took this month's pay
+                      const supersededBy = !payable && !claimedMonth && st.done && !notStarted
+                        ? paidSoFar(appState.monthBadges?.[liveMonth] || []).best : null;
 
                       const open = openBadgePanel === key;
                       const goal = st.goal;
-                      // the condition is met but the month is still running, so a better
-                      // badge could still land and take the single claim
-                      const waiting = st.inProgress && st.bodyOk && st.bigOk;
-                      const settlesOn = addDays(`${liveMonth}-${monthDayCount(liveMonth)}`, 1);
+                      const nextStart = addDays(`${liveMonth}-${monthDayCount(liveMonth)}`, 1);
+                      const wonMonths = badgeMonthsWon(appState, cfg, today);
                       const pct = Math.min(100, Math.round((st.clear / goal) * 100));
                       const claiming = claimingBadge === `badge-${key}-${payable}`;
                       return (
@@ -8178,8 +8229,8 @@ export default function PokemonWalker({ onStop }) {
                             </span>
                             {notStarted ? <span className="mb-pill">Starts {MONTH_NAMES[Number(MONTH_BADGE_START.slice(5, 7)) - 1]}</span>
                               : payable ? <span className="mb-pill mb-pill-go">Claim</span>
-                              : covered ? <span className="mb-pill">Covered</span>
-                              : waiting ? <span className="mb-pill mb-pill-wait">Earned · {fmtDMY(settlesOn).slice(0, 6)}</span>
+                              : supersededBy ? <span className="mb-pill">Covered</span>
+                              : claimedMonth ? <span className="mb-pill mb-pill-wait">Claimed</span>
                               : st.alive ? <span className="mb-pill">{st.clear}/{goal}{cfg.big ? ` · ${st.big}/${cfg.big}` : ''}</span>
                               : <span className="mb-pill mb-pill-dead">Over</span>}
                           </button>
@@ -8213,7 +8264,7 @@ export default function PokemonWalker({ onStop }) {
                                         </span>
                                         <span className="mb-s">
                                           {!st.alive ? 'retry on the 1st'
-                                            : st.bodyOk ? `pays ${fmtDMY(settlesOn)}`
+                                            : st.bodyOk ? 'ready'
                                             : `${Math.max(0, goal - st.clear)} to go`}
                                         </span>
                                       </div>
@@ -8255,10 +8306,16 @@ export default function PokemonWalker({ onStop }) {
                                 </span>
                               </div>
 
-                              {covered && (
+                              {supersededBy && (
                                 <div className="mb-covered">
-                                  Earned in {monthLabel(settled)}, but {covered.icon} {covered.title} covers it —
-                                  its reward already includes this one.
+                                  Earned, but {MONTH_BADGES[supersededBy].icon} {MONTH_BADGES[supersededBy].title} was
+                                  already claimed this month — its reward includes this one.
+                                </div>
+                              )}
+
+                              {claimedMonth && (
+                                <div className="mb-covered">
+                                  Claimed for {monthLabel(claimedMonth)}. Next attempt starts <b>{fmtDMY(nextStart)}</b>.
                                 </div>
                               )}
 
@@ -8276,15 +8333,29 @@ export default function PokemonWalker({ onStop }) {
                                 />
                               )}
 
-                              {waiting && (
-                                <div className="mb-covered">
-                                  Already earned. It pays on <b>{fmtDMY(settlesOn)}</b> — the month has to finish
-                                  first, because a higher badge may still land and only the best one pays.
-                                </div>
+                              {wonMonths.length > 0 && (
+                                <>
+                                  <button className="mb-won-toggle" onClick={() => setOpenBadgeHistory(h => (h === key ? null : key))}>
+                                    Months cleared · {wonMonths.length}
+                                    <span className="log-section-chevron">{openBadgeHistory === key ? '▲' : '▼'}</span>
+                                  </button>
+                                  {openBadgeHistory === key && (
+                                    <div className="mb-won-list">
+                                      {wonMonths.map(m => (
+                                        <div className="mb-won-row" key={m}>
+                                          <span>{monthLabel(m)}</span>
+                                          {(appState.monthBadges?.[m] || []).includes(key)
+                                            ? <i className="mb-won-paid">claimed</i>
+                                            : <i className="mb-won-open">unclaimed</i>}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </>
                               )}
 
                               <div className="mb-note">
-                                Rewards are totals, not add-ons — only the best badge a month earns pays out.
+                                Rewards are totals — climbing to a higher badge later pays only the difference.
                               </div>
                             </div>
                           )}

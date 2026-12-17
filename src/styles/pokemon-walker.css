@@ -7175,3 +7175,43 @@
   padding: 6px 8px;
 }
 .wg-goal-note { font-family: 'JetBrains Mono', monospace; font-size: 8px; color: #a39c8d; font-style: italic; }
+
+.mb-won-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--mb-wash);
+  border: 1px solid var(--mb-line);
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: var(--mb-deep);
+  cursor: pointer;
+}
+.mb-won-toggle:hover { filter: brightness(0.97); }
+.mb-won-list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.mb-won-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+  border: 1px solid #ece7dc;
+  border-radius: 5px;
+  padding: 4px 9px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  color: #1a1a2e;
+}
+.mb-won-paid, .mb-won-open {
+  font-style: normal;
+  font-size: 7px;
+  font-weight: 800;
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+.mb-won-paid { background: #dcfce7; color: #15803d; }
+.mb-won-open { background: #fff3c4; color: #92400e; }
