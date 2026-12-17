@@ -1666,7 +1666,8 @@ function loadState() {
       saved.todaySteps = 0;
       saved.spendableSteps = 0;
       saved.packInventory = { common: 0, rare: 0, epic: 0, legendary: 0 };
-      saved.freeEvolutionCredits = 0;      // spend them the day they land, same as packs
+      // freeEvolutionCredits deliberately survives the rollover: 20 of them from a
+      // Diamond month would be unusable if they had to be spent the same day
     }
 
     // ── A week of silence fails a day or quota challenge ──────────────
@@ -7391,13 +7392,14 @@ export default function PokemonWalker({ onStop }) {
                           <div className={`pv-pack evo${(appState.freeEvolutionCredits || 0) > 0 ? ' pv-pack-has' : ''}`}>
                             <span className="pv-pack-tier">evolution</span>
                             <span className="pv-pack-count">{appState.freeEvolutionCredits || 0}</span>
-                            {(appState.freeEvolutionCredits || 0) > 0
-                              ? <span className="pv-pack-use">use in PC</span>
-                              : <span className="pv-pack-empty">—</span>}
+                            <span className="pv-pack-use">
+                              {(appState.freeEvolutionCredits || 0) > 0 ? 'use in PC' : 'no expiry'}
+                            </span>
                           </div>
                         </div>
-                        {(totalPacks > 0 || (appState.freeEvolutionCredits || 0) > 0) && (
-                          <div className="pv-expiry">⚠ Unopened packs and free evolutions are lost at midnight</div>
+                        <div className="pv-keeps">Free evolutions don't expire — they keep until you spend them.</div>
+                        {totalPacks > 0 && (
+                          <div className="pv-expiry">⚠ Unopened packs are lost at midnight</div>
                         )}
                       </div>
 

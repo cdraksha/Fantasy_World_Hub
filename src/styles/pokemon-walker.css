@@ -7241,3 +7241,11 @@
 .pw-evolve-row .pw-evolve-btn { flex: 1; }
 .pw-evolve-free { background: #2f9e8f !important; border-color: #1f6b60 !important; color: #fff !important; }
 .pw-evolve-free:hover:not(:disabled) { background: #26867a !important; }
+.pv-keeps {
+  margin-top: 5px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7.5px;
+  font-weight: 700;
+  color: #1f6b60;
+  text-align: center;
+}
