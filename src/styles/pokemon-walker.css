@@ -6093,6 +6093,7 @@
 }
 .mb-pill-go   { background: #16a34a; border-color: #15803d; color: #fff; }
 .mb-pill-dead { background: #fff; border-color: #e5b4b4; color: #b91c1c; }
+.mb-pill-wait { background: #dcfce7; border-color: #86efac; color: #15803d; }
 .mb-body { padding: 10px 11px 11px; display: flex; flex-direction: column; gap: 7px; }
 .mb-boxes { display: flex; gap: 5px; }
 .mb-box {
@@ -6174,6 +6175,7 @@
 .mb-claim:hover:not(:disabled) { filter: brightness(1.05); }
 .mb-claim:disabled { opacity: 0.65; cursor: default; }
 .mb-note { font-family: 'JetBrains Mono', monospace; font-size: 7.5px; color: #a39c8d; font-style: italic; }
+.mb-covered b { color: #1a1a2e; font-weight: 800; }
 .mb-covered {
   background: #f4f1e9;
   border: 1px solid #ddd8cc;

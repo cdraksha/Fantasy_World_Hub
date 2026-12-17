@@ -8162,6 +8162,10 @@ export default function PokemonWalker({ onStop }) {
 
                       const open = openBadgePanel === key;
                       const goal = st.goal;
+                      // the condition is met but the month is still running, so a better
+                      // badge could still land and take the single claim
+                      const waiting = st.inProgress && st.bodyOk && st.bigOk;
+                      const settlesOn = addDays(`${liveMonth}-${monthDayCount(liveMonth)}`, 1);
                       const pct = Math.min(100, Math.round((st.clear / goal) * 100));
                       const claiming = claimingBadge === `badge-${key}-${payable}`;
                       return (
@@ -8175,6 +8179,7 @@ export default function PokemonWalker({ onStop }) {
                             {notStarted ? <span className="mb-pill">Starts {MONTH_NAMES[Number(MONTH_BADGE_START.slice(5, 7)) - 1]}</span>
                               : payable ? <span className="mb-pill mb-pill-go">Claim</span>
                               : covered ? <span className="mb-pill">Covered</span>
+                              : waiting ? <span className="mb-pill mb-pill-wait">Earned · {fmtDMY(settlesOn).slice(0, 6)}</span>
                               : st.alive ? <span className="mb-pill">{st.clear}/{goal}{cfg.big ? ` · ${st.big}/${cfg.big}` : ''}</span>
                               : <span className="mb-pill mb-pill-dead">Over</span>}
                           </button>
@@ -8204,11 +8209,11 @@ export default function PokemonWalker({ onStop }) {
                                       <div className="mb-box">
                                         <span className="mb-k">Status</span>
                                         <span className={`mb-v${st.alive ? '' : ' mb-v-dead'}`}>
-                                          {!st.alive ? 'Over' : st.bodyOk ? 'On track' : 'Open'}
+                                          {!st.alive ? 'Over' : st.bodyOk ? 'Earned' : 'Open'}
                                         </span>
                                         <span className="mb-s">
                                           {!st.alive ? 'retry on the 1st'
-                                            : st.bodyOk ? 'settles on the 1st'
+                                            : st.bodyOk ? `pays ${fmtDMY(settlesOn)}`
                                             : `${Math.max(0, goal - st.clear)} to go`}
                                         </span>
                                       </div>
@@ -8269,6 +8274,13 @@ export default function PokemonWalker({ onStop }) {
                                   title={`${cfg.icon} ${monthLabel(badgeReveal.month)}`}
                                   onDone={() => setBadgeReveal(null)}
                                 />
+                              )}
+
+                              {waiting && (
+                                <div className="mb-covered">
+                                  Already earned. It pays on <b>{fmtDMY(settlesOn)}</b> — the month has to finish
+                                  first, because a higher badge may still land and only the best one pays.
+                                </div>
                               )}
 
                               <div className="mb-note">
