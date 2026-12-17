@@ -5991,19 +5991,54 @@
   --mb-wash:  #fdf6e3;
   --mb-metal: linear-gradient(135deg, #fdf3d4 0%, #f0cf7a 38%, #d4a32b 60%, #f8e6b4 100%);
 }
-.mb-fiveFifteen {
-  --mb-ink:   #1f6b60;
-  --mb-deep:  #124a42;
-  --mb-line:  #8fd6c9;
-  --mb-wash:  #eefaf7;
-  --mb-metal: linear-gradient(135deg, #eefaf7 0%, #b9e8dd 38%, #6cc3b2 60%, #dff5ef 100%);
+.mb-steel {
+  --mb-ink:   #4a5560;
+  --mb-deep:  #2b333b;
+  --mb-line:  #b6c0ca;
+  --mb-wash:  #f2f5f7;
+  --mb-metal: linear-gradient(135deg, #f4f7f9 0%, #ced7df 38%, #9aa7b3 60%, #e6ebef 100%);
 }
-.mb-fifteenNotOut {
-  --mb-ink:   #245986;
-  --mb-deep:  #163c5e;
-  --mb-line:  #8fbde6;
-  --mb-wash:  #eef5fc;
-  --mb-metal: linear-gradient(135deg, #eef5fc 0%, #bcd9f2 38%, #6fa6d8 60%, #e0edfa 100%);
+.mb-bronze {
+  --mb-ink:   #8a5523;
+  --mb-deep:  #5e3914;
+  --mb-line:  #dba06a;
+  --mb-wash:  #fdf2e8;
+  --mb-metal: linear-gradient(135deg, #fbe7d4 0%, #e8b183 38%, #c47a3c 60%, #f6dcc3 100%);
+}
+.mb-shinySilver {
+  --mb-ink:   #3f5a6b;
+  --mb-deep:  #24404f;
+  --mb-line:  #a8cadb;
+  --mb-wash:  #eff7fb;
+  --mb-metal: linear-gradient(135deg, #f6fbfd 0%, #cfe6f0 38%, #9ec4d6 60%, #e8f4f9 100%);
+}
+.mb-superSilver {
+  --mb-ink:   #4a4a7a;
+  --mb-deep:  #2e2e55;
+  --mb-line:  #b3b3e0;
+  --mb-wash:  #f2f2fc;
+  --mb-metal: linear-gradient(135deg, #f7f7fe 0%, #d6d6f2 38%, #a6a6dd 60%, #ececfa 100%);
+}
+.mb-shinyGold {
+  --mb-ink:   #8a5a0f;
+  --mb-deep:  #5c3b06;
+  --mb-line:  #eebf55;
+  --mb-wash:  #fdf4dd;
+  --mb-metal: linear-gradient(135deg, #fef6da 0%, #f5cf6a 38%, #dba317 60%, #fbe9b4 100%);
+}
+.mb-superGold {
+  --mb-ink:   #8a4a0f;
+  --mb-deep:  #5c3006;
+  --mb-line:  #efae4e;
+  --mb-wash:  #fdf0dc;
+  --mb-metal: linear-gradient(135deg, #fef2d8 0%, #f7c161 38%, #e09412 60%, #fce0a8 100%);
+}
+.mb-diamond {
+  --mb-ink:   #2f6f80;
+  --mb-deep:  #184c5a;
+  --mb-line:  #93d5e4;
+  --mb-wash:  #ecfafd;
+  --mb-metal: linear-gradient(135deg, #f4fdff 0%, #c2ecf6 38%, #7fcfe3 60%, #e4f8fc 100%);
 }
 /* the whole badge is one bordered card, like every other section */
 .mb {
@@ -6139,6 +6174,16 @@
 .mb-claim:hover:not(:disabled) { filter: brightness(1.05); }
 .mb-claim:disabled { opacity: 0.65; cursor: default; }
 .mb-note { font-family: 'JetBrains Mono', monospace; font-size: 7.5px; color: #a39c8d; font-style: italic; }
+.mb-covered {
+  background: #f4f1e9;
+  border: 1px solid #ddd8cc;
+  border-radius: 6px;
+  padding: 6px 9px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  color: #6b7280;
+  line-height: 1.5;
+}
 /* ── the swipeable reveal ── */
 .rcs {
   background: #fdfcf9;

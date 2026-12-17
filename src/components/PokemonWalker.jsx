@@ -2658,42 +2658,78 @@ function downloadBlob(data, filename, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ─── Silver & Golden Month ────────────────────────────────────────────────
-// Clear the bar every single day of a calendar month. No penalty for missing
-// it — the month simply ends and the next one starts clean. Golden clears
-// Silver's bar by definition, so a golden month pays both.
+// ─── The month badges ─────────────────────────────────────────────────────
+// Nine grades for one calendar month. Each is judged on its own rule, which
+// is why the cascade needs no special-casing: every day at 15K is also every
+// day at 10K and 8K, and hands you 28-31 fifteens, so Diamond satisfies every
+// badge beneath it. 15 days at 10K is likewise 15 days at 8K.
+//
+// Rewards are cumulative totals, not increments, so only the highest badge a
+// month earns pays out — the ones below are already inside it. That also means
+// a month cannot be graded until it ends, since a better badge may still land.
+const BIG_DAY = 15000;
+
 const MONTH_BADGES = {
+  steel: {
+    rank: 1, icon: '⚙️', title: 'Steel Month', min: 8000, need: 15,
+    rule: '8,000 on fifteen days',
+    grant: { common: 10, rare: 3, epic: 1 }, freeEvolutions: 0,
+    label: '10 common + 3 rare + 1 epic',
+  },
+  bronze: {
+    rank: 2, icon: '🥉', title: 'Bronze Month', min: 10000, need: 15,
+    rule: '10,000 on fifteen days',
+    grant: { common: 15, rare: 5, epic: 2 }, freeEvolutions: 1,
+    label: '15 common + 5 rare + 2 epic + 1 free evolution',
+  },
   silver: {
-    icon: '🥈', title: 'Silver Month', min: 8000, tone: '#8d9199',
+    rank: 3, icon: '🥈', title: 'Silver Month', min: 8000, everyDay: true,
+    rule: '8,000 every single day',
     grant: { common: 20, rare: 10, epic: 5 }, freeEvolutions: 2,
     label: '20 common + 10 rare + 5 epic + 2 free evolutions',
   },
+  shinySilver: {
+    rank: 4, icon: '✨', title: 'Shiny Silver', min: 8000, everyDay: true, big: 5,
+    rule: '8,000 every day, plus five 15K days',
+    grant: { common: 35, rare: 15, epic: 7 }, freeEvolutions: 4,
+    label: '35 common + 15 rare + 7 epic + 4 free evolutions',
+  },
+  superSilver: {
+    rank: 5, icon: '💫', title: 'Super Shiny Silver', min: 8000, everyDay: true, big: 10,
+    rule: '8,000 every day, plus ten 15K days',
+    grant: { common: 45, rare: 20, epic: 9 }, freeEvolutions: 5,
+    label: '45 common + 20 rare + 9 epic + 5 free evolutions',
+  },
   golden: {
-    icon: '🥇', title: 'Golden Month', min: 10000, tone: '#c9961f',
+    rank: 6, icon: '🥇', title: 'Gold Month', min: 10000, everyDay: true,
+    rule: '10,000 every single day',
     grant: { common: 50, rare: 25, epic: 12 }, freeEvolutions: 6,
     label: '50 common + 25 rare + 12 epic + 6 free evolutions',
   },
-  // `need` makes it a count rather than every single day: a missed day costs
-  // nothing, and once the count is reached the month cannot take it back —
-  // so these pay out the moment they land instead of waiting for the 1st.
-  fiveFifteen: {
-    icon: '🖐', title: 'Five and the Fifteen', min: 15000, need: 5, tone: '#2f9e8f',
-    grant: {}, freeEvolutions: 5,
-    label: '5 free evolutions',
+  shinyGold: {
+    rank: 7, icon: '🌟', title: 'Shiny Gold', min: 10000, everyDay: true, big: 5,
+    rule: '10,000 every day, plus five 15K days',
+    grant: { common: 70, rare: 35, epic: 16 }, freeEvolutions: 9,
+    label: '70 common + 35 rare + 16 epic + 9 free evolutions',
   },
-  fifteenNotOut: {
-    icon: '🏏', title: 'Fifteen Not Out', min: 10000, need: 15, tone: '#3d7fc1',
-    grant: { common: 15 }, freeEvolutions: 0,
-    label: '15 common Pokémon',
+  superGold: {
+    rank: 8, icon: '⭐', title: 'Super Shiny Gold', min: 10000, everyDay: true, big: 10,
+    rule: '10,000 every day, plus ten 15K days',
+    grant: { common: 85, rare: 42, epic: 20 }, freeEvolutions: 12,
+    label: '85 common + 42 rare + 20 epic + 12 free evolutions',
+  },
+  diamond: {
+    rank: 9, icon: '💎', title: 'Diamond Month', min: 15000, everyDay: true,
+    rule: '15,000 every single day',
+    grant: { common: 120, rare: 60, epic: 30 }, freeEvolutions: 20,
+    label: '120 common + 60 rare + 30 epic + 20 free evolutions',
   },
 };
-// First month that counts. Scanning backwards would pay out for months walked
-// long before the challenge existed.
-const MONTH_BADGE_START = '2026-12';
 
-// Walks the month day by day. Today is never counted as a miss — it is still
-// being walked — but it counts as clear the moment it crosses the bar.
-function monthBadgeStatus(state, month, min, todayDate, need) {
+// Walks the month once and answers every badge's question. Today is never
+// counted as a miss — it is still being walked — but counts the moment it
+// crosses the bar.
+function monthBadgeStatus(state, month, cfg, todayDate) {
   const byDay = {};
   (state.stepHistory || []).forEach(e => { if (e.date.startsWith(month)) byDay[e.date] = e.steps; });
   if (todayDate.startsWith(month) && state.todaySteps) byDay[todayDate] = state.todaySteps;
@@ -2702,24 +2738,41 @@ function monthBadgeStatus(state, month, min, todayDate, need) {
   const inProgress = todayDate.slice(0, 7) === month;
   const upTo = inProgress ? Number(todayDate.slice(8, 10)) : total;
 
-  let clear = 0, miss = null, lowest = null;
+  let clear = 0, big = 0, miss = null, lowest = null;
   for (let d = 1; d <= upTo; d++) {
     const date = `${month}-${String(d).padStart(2, '0')}`;
     const steps = byDay[date] || 0;
     const isToday = date === todayDate;
-    if (steps >= min) clear++;
+    if (steps >= cfg.min) clear++;
     else if (!isToday && !miss) miss = { date, steps };
+    if (steps >= BIG_DAY) big++;
     if (!isToday && (!lowest || steps < lowest.steps)) lowest = { date, steps };
   }
+
+  const bigOk = !cfg.big || big >= cfg.big;
+  const bodyOk = cfg.everyDay ? (!miss && clear === total) : clear >= (cfg.need || total);
   return {
-    month, total, clear, miss, lowest, inProgress, need,
-    // A count badge is won as soon as the count lands — more days only add.
-    // An every-day badge can only be won once the month is over.
-    done: need ? clear >= need : (!inProgress && !miss && clear === total),
-    // a missed day is fatal only when every day is required
-    alive: need ? true : !miss,
+    month, total, clear, big, miss, lowest, inProgress,
+    goal: cfg.everyDay ? total : cfg.need,
+    bigOk, bodyOk,
+    // graded only once the month is over, so a better badge can still land
+    done: !inProgress && bodyOk && bigOk,
+    // only an every-day badge can be killed outright
+    alive: cfg.everyDay ? !miss : true,
   };
 }
+
+// The best badge a month earned, which is the only one that pays.
+function topBadgeFor(state, month, todayDate) {
+  let best = null;
+  Object.entries(MONTH_BADGES).forEach(([key, cfg]) => {
+    const st = monthBadgeStatus(state, month, cfg, todayDate);
+    if (st.done && (!best || cfg.rank > MONTH_BADGES[best].rank)) best = key;
+  });
+  return best;
+}
+
+const MONTH_BADGE_START = '2026-12';
 
 // ─── Monthly steps: cricket worm graph ────────────────────────────────────
 // Overs become days, runs become cumulative steps, and the two innings are
@@ -3939,7 +3992,9 @@ export default function PokemonWalker({ onStop }) {
   const handleClaimMonthBadge = async (key, month) => {
     const guard = `badge-${key}-${month}`;
     if (claimingRewardRef.current.has(guard)) return;
-    if ((appState.monthBadges?.[month] || []).includes(key)) return;
+    // one grade per month: the rewards are cumulative totals, so paying a
+    // second badge for the same month would pay its base twice
+    if ((appState.monthBadges?.[month] || []).length) return;
     const cfg = MONTH_BADGES[key];
     claimingRewardRef.current.add(guard);
     setClaimingBadge(guard);
@@ -3948,7 +4003,7 @@ export default function PokemonWalker({ onStop }) {
       let wrote = false;
       setAppState(prev => {
         const claimed = prev.monthBadges?.[month] || [];
-        if (claimed.includes(key)) return prev;      // a second tap got here first
+        if (claimed.length) return prev;             // a second tap got here first
         wrote = true;
         return {
           ...prev,
@@ -8085,26 +8140,28 @@ export default function PokemonWalker({ onStop }) {
                       })()}
                     </div>
 
-                    {/* Silver & Golden Month — last in Ongoing, after Day Care */}
+                    {/* Month badges — nine grades, last in Ongoing after Day Care */}
                     {Object.entries(MONTH_BADGES).map(([key, cfg]) => {
                       const today = todayString();
                       const thisMonth = today.slice(0, 7);
-                      // shows before it starts counting, so the rules are readable early
+                      // visible before it starts counting, so the rules read early
                       const notStarted = thisMonth < MONTH_BADGE_START;
                       const liveMonth = notStarted ? MONTH_BADGE_START : thisMonth;
                       const prevMonth = addDays(`${thisMonth}-01`, -1).slice(0, 7);
-                      const claimedIn = m => (appState.monthBadges?.[m] || []).includes(key);
-                      const prevStatus = !notStarted && prevMonth >= MONTH_BADGE_START
-                        ? monthBadgeStatus(appState, prevMonth, cfg.min, today, cfg.need) : null;
-                      const st = monthBadgeStatus(appState, liveMonth, cfg.min, today, cfg.need);
-                      // a count badge pays out for the month in progress the moment it
-                      // lands; an every-day one can only be settled once the month ends
-                      const payable =
-                        (cfg.need && st.done && !claimedIn(liveMonth) && !notStarted) ? liveMonth
-                        : (prevStatus?.done && !claimedIn(prevMonth)) ? prevMonth
-                        : null;
+                      const st = monthBadgeStatus(appState, liveMonth, cfg, today);
+
+                      // Only the best badge a finished month earned pays, because the
+                      // rewards are cumulative totals — the ones below are inside it.
+                      const settled = !notStarted && prevMonth >= MONTH_BADGE_START ? prevMonth : null;
+                      const topPrev = settled ? topBadgeFor(appState, settled, today) : null;
+                      const alreadyPaid = settled ? (appState.monthBadges?.[settled] || []).length > 0 : false;
+                      const prevStatus = settled ? monthBadgeStatus(appState, settled, cfg, today) : null;
+                      const payable = topPrev === key && !alreadyPaid ? settled : null;
+                      // earned last month, but a better badge covers it
+                      const covered = prevStatus?.done && topPrev !== key ? MONTH_BADGES[topPrev] : null;
+
                       const open = openBadgePanel === key;
-                      const goal = cfg.need || st.total;
+                      const goal = st.goal;
                       const pct = Math.min(100, Math.round((st.clear / goal) * 100));
                       const claiming = claimingBadge === `badge-${key}-${payable}`;
                       return (
@@ -8113,11 +8170,12 @@ export default function PokemonWalker({ onStop }) {
                             <span className="mb-medal">{cfg.icon}</span>
                             <span className="mb-head">
                               <span className="mb-name">{cfg.title}</span>
-                              <span className="mb-sub">{fmtNum(cfg.min)} every single day</span>
+                              <span className="mb-sub">{cfg.rule}</span>
                             </span>
                             {notStarted ? <span className="mb-pill">Starts {MONTH_NAMES[Number(MONTH_BADGE_START.slice(5, 7)) - 1]}</span>
                               : payable ? <span className="mb-pill mb-pill-go">Claim</span>
-                              : st.alive ? <span className="mb-pill">{st.clear}/{goal}</span>
+                              : covered ? <span className="mb-pill">Covered</span>
+                              : st.alive ? <span className="mb-pill">{st.clear}/{goal}{cfg.big ? ` · ${st.big}/${cfg.big}` : ''}</span>
                               : <span className="mb-pill mb-pill-dead">Over</span>}
                           </button>
 
@@ -8132,41 +8190,49 @@ export default function PokemonWalker({ onStop }) {
                                       <span className="mb-s">{liveMonth.slice(0, 4)}</span>
                                     </div>
                                     <div className="mb-box">
-                                      <span className="mb-k">{cfg.need ? 'Hit' : 'Clear'}</span>
+                                      <span className="mb-k">{cfg.everyDay ? 'Clear' : 'Hit'}</span>
                                       <span className="mb-v">{st.clear}<i>/{goal}</i></span>
-                                      <span className="mb-s">days</span>
+                                      <span className="mb-s">at {fmtNum(cfg.min)}</span>
                                     </div>
-                                    <div className="mb-box">
-                                      <span className="mb-k">Status</span>
-                                      <span className={`mb-v${st.alive ? '' : ' mb-v-dead'}`}>
-                                        {st.done ? 'Done' : st.alive ? 'Open' : 'Over'}
-                                      </span>
-                                      <span className="mb-s">
-                                        {st.done ? 'reward ready'
-                                          : st.alive ? `${Math.max(0, goal - st.clear)} to go`
-                                          : 'retry on the 1st'}
-                                      </span>
-                                    </div>
+                                    {cfg.big ? (
+                                      <div className="mb-box">
+                                        <span className="mb-k">15K days</span>
+                                        <span className={`mb-v${st.bigOk ? '' : ''}`}>{st.big}<i>/{cfg.big}</i></span>
+                                        <span className="mb-s">{st.bigOk ? 'met' : `${cfg.big - st.big} to go`}</span>
+                                      </div>
+                                    ) : (
+                                      <div className="mb-box">
+                                        <span className="mb-k">Status</span>
+                                        <span className={`mb-v${st.alive ? '' : ' mb-v-dead'}`}>
+                                          {!st.alive ? 'Over' : st.bodyOk ? 'On track' : 'Open'}
+                                        </span>
+                                        <span className="mb-s">
+                                          {!st.alive ? 'retry on the 1st'
+                                            : st.bodyOk ? 'settles on the 1st'
+                                            : `${Math.max(0, goal - st.clear)} to go`}
+                                        </span>
+                                      </div>
+                                    )}
                                   </div>
 
                                   <div className="mb-bar">
                                     <div className="mb-fill" style={{ width: `${st.alive ? pct : 100}%` }} />
                                   </div>
                                   <div className="mb-stat">
-                                    {cfg.need
-                                      ? <><b>{st.clear}</b> {cfg.need === 5 ? '15K' : '10K'} day{st.clear === 1 ? '' : 's'} so far — a missed day costs nothing here.</>
-                                      : st.alive
+                                    {!st.alive
+                                      ? <span className="mb-dead">Broke on {fmtDMY(st.miss.date)} — {fmtFull(st.miss.steps)} steps</span>
+                                      : cfg.everyDay
                                       ? (st.lowest
                                           ? <>Lowest so far <b>{fmtFull(st.lowest.steps)}</b> on {fmtDMY(st.lowest.date)}</>
                                           : <>Nothing logged yet this month</>)
-                                      : <span className="mb-dead">Broke on {fmtDMY(st.miss.date)} — {fmtFull(st.miss.steps)} steps</span>}
+                                      : <><b>{st.clear}</b> day{st.clear === 1 ? '' : 's'} at {fmtNum(cfg.min)} — a missed day costs nothing here.</>}
                                   </div>
                                 </>
                               )}
 
                               {notStarted && (
                                 <div className="mb-stat">
-                                  Opens with {monthLabel(MONTH_BADGE_START)}. Every day at <b>{fmtFull(cfg.min)}+</b> or the month is over — no penalty either way.
+                                  Opens with {monthLabel(MONTH_BADGE_START)} · {cfg.rule}.
                                 </div>
                               )}
 
@@ -8184,9 +8250,16 @@ export default function PokemonWalker({ onStop }) {
                                 </span>
                               </div>
 
+                              {covered && (
+                                <div className="mb-covered">
+                                  Earned in {monthLabel(settled)}, but {covered.icon} {covered.title} covers it —
+                                  its reward already includes this one.
+                                </div>
+                              )}
+
                               {payable && (
                                 <button className="mb-claim" disabled={claiming} onClick={() => handleClaimMonthBadge(key, payable)}>
-                                  {claiming ? 'Opening the cards…' : `${cfg.icon}  ${monthLabel(payable)} cleared — claim`}
+                                  {claiming ? 'Opening the cards…' : `${cfg.icon}  ${monthLabel(payable)} — claim`}
                                 </button>
                               )}
 
@@ -8198,8 +8271,9 @@ export default function PokemonWalker({ onStop }) {
                                 />
                               )}
 
-                              {key === 'golden' && <div className="mb-note">Clearing golden clears silver too — both pay out.</div>}
-                              {cfg.need && <div className="mb-note">Counts days, not a streak — the month never dies.</div>}
+                              <div className="mb-note">
+                                Rewards are totals, not add-ons — only the best badge a month earns pays out.
+                              </div>
                             </div>
                           )}
                         </div>
@@ -10737,10 +10811,15 @@ export default function PokemonWalker({ onStop }) {
                         novChallenge: '📅 November 20/30 Challenge',
                         decChallenge: '🎄 December Step Spread',
                         weightGoal: '⚖️ Reach 95kg',
+                        steelMonth: '⚙️ Steel Month',
+                        bronzeMonth: '🥉 Bronze Month',
                         silverMonth: '🥈 Silver Month',
-                        goldenMonth: '🥇 Golden Month',
-                        fiveFifteenMonth: '🖐 Five and the Fifteen',
-                        fifteenNotOutMonth: '🏏 Fifteen Not Out',
+                        shinySilverMonth: '✨ Shiny Silver',
+                        superSilverMonth: '💫 Super Shiny Silver',
+                        goldenMonth: '🥇 Gold Month',
+                        shinyGoldMonth: '🌟 Shiny Gold',
+                        superGoldMonth: '⭐ Super Shiny Gold',
+                        diamondMonth: '💎 Diamond Month',
                         sweets: '🍫 50 Day No Sweets',
                         ganji: '🍚 100 Day Ganji',
                         acv: '🍶 100 Day ACV PQR +',
