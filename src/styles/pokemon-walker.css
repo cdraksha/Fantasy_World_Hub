@@ -5692,7 +5692,7 @@
 }
 .pv-pack-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
 }
 .pv-pack {
@@ -7215,3 +7215,29 @@
 }
 .mb-won-paid { background: #dcfce7; color: #15803d; }
 .mb-won-open { background: #fff3c4; color: #92400e; }
+
+/* free evolutions sit beside the packs — same shelf, different currency */
+.pv-pack.evo { border-color: #7fd4c4; background: #f0fbf8; }
+.pv-pack.evo.pv-pack-has { border-color: #2f9e8f; background: #e2f7f2; }
+.pv-pack.evo .pv-pack-tier { color: #1f6b60; }
+.pv-pack.evo .pv-pack-count { color: #124a42; }
+.pv-pack-use {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7px;
+  font-weight: 800;
+  color: #1f6b60;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pw-evolve-or {
+  display: block;
+  font-size: 8px;
+  font-weight: 700;
+  color: #2f9e8f;
+  margin-top: 2px;
+}
+.pw-evolve-row { display: flex; gap: 6px; }
+.pw-evolve-row .pw-evolve-btn { flex: 1; }
+.pw-evolve-free { background: #2f9e8f !important; border-color: #1f6b60 !important; color: #fff !important; }
+.pw-evolve-free:hover:not(:disabled) { background: #26867a !important; }

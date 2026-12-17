@@ -1666,6 +1666,7 @@ function loadState() {
       saved.todaySteps = 0;
       saved.spendableSteps = 0;
       saved.packInventory = { common: 0, rare: 0, epic: 0, legendary: 0 };
+      saved.freeEvolutionCredits = 0;      // spend them the day they land, same as packs
     }
 
     // ── A week of silence fails a day or quota challenge ──────────────
@@ -1784,7 +1785,7 @@ function TypeBadge({ type }) {
 
 // ─── Pokémon Detail Popup ─────────────────────────────────────────────────
 
-function PokemonDetailPopup({ pokemon, allPokemon, vault, buddy, onClose, onEvolve, onSetBuddy, evolving }) {
+function PokemonDetailPopup({ pokemon, allPokemon, vault, buddy, freeEvos, onClose, onEvolve, onSetBuddy, evolving }) {
   const ownedCount = allPokemon.filter(p => p.dexId === pokemon.dexId).length;
   const timesEvolved = pokemon.timesEvolved || 0;
   const evolveCost = timesEvolved === 0 ? 50000 : 100000;
@@ -1823,14 +1824,26 @@ function PokemonDetailPopup({ pokemon, allPokemon, vault, buddy, onClose, onEvol
             <>
               <div className="pw-popup-evolve-label">
                 Evolve · {fmtFull(evolveCost)} vault steps
+                {freeEvos > 0 && <span className="pw-evolve-or">or use a free evolution</span>}
               </div>
-              <button
-                className="pw-evolve-btn"
-                onClick={() => onEvolve(pokemon.uid)}
-                disabled={vault < evolveCost || isEvolving}
-              >
-                {isEvolving ? 'Evolving…' : '✨ Evolve'}
-              </button>
+              <div className="pw-evolve-row">
+                <button
+                  className="pw-evolve-btn"
+                  onClick={() => onEvolve(pokemon.uid)}
+                  disabled={vault < evolveCost || isEvolving}
+                >
+                  {isEvolving ? 'Evolving…' : `✨ ${fmtNum(evolveCost)} steps`}
+                </button>
+                {freeEvos > 0 && (
+                  <button
+                    className="pw-evolve-btn pw-evolve-free"
+                    onClick={() => onEvolve(pokemon.uid, true)}
+                    disabled={isEvolving}
+                  >
+                    {isEvolving ? 'Evolving…' : `🎟 Free · ${freeEvos}`}
+                  </button>
+                )}
+              </div>
             </>
           ) : (
             <div className="pw-evolve-max">
@@ -4852,14 +4865,16 @@ export default function PokemonWalker({ onStop }) {
   };
 
   // ─── Evolve Pokémon ──────────────────────────────────────────────────
-  const handleEvolve = async (uid) => {
+  // `free` spends a credit instead of vault steps. Same evolution either way,
+  // so the two paths share everything below the payment.
+  const handleEvolve = async (uid, free = false) => {
     if (evolving) return;
     const poke = appState.pokemon.find(p => p.uid === uid);
     if (!poke) return;
     const timesEvolved = poke.timesEvolved || 0;
     if (timesEvolved >= 2) return;
-    const cost = timesEvolved === 0 ? 50000 : 100000;
-    if (appState.stepVault < cost) return;
+    const cost = free ? 0 : (timesEvolved === 0 ? 50000 : 100000);
+    if (free ? (appState.freeEvolutionCredits || 0) < 1 : appState.stepVault < cost) return;
 
     setEvolving(uid);
     try {
@@ -4871,16 +4886,18 @@ export default function PokemonWalker({ onStop }) {
       ]);
       const nextEvoDexId = nextNextId ?? null;
       setAppState(prev => {
-        if (prev.stepVault < cost) return prev;
+        // re-check against live state, not the stale closure above
+        if (free ? (prev.freeEvolutionCredits || 0) < 1 : prev.stepVault < cost) return prev;
         return {
           ...prev,
           stepVault: prev.stepVault - cost,
+          freeEvolutionCredits: free ? (prev.freeEvolutionCredits || 0) - 1 : (prev.freeEvolutionCredits || 0),
           pokemon: prev.pokemon.map(p =>
             p.uid === uid
               ? { ...p, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types, timesEvolved: timesEvolved + 1, buddySteps: 0, nextEvoDexId }
               : p
           ),
-          evolutionLog: [{ date: todayString(), from: poke.name, to: evolved.name, method: 'vault' }, ...(prev.evolutionLog || [])],
+          evolutionLog: [{ date: todayString(), from: poke.name, to: evolved.name, method: free ? 'free' : 'vault' }, ...(prev.evolutionLog || [])],
           caughtDex: [...new Set([...(prev.caughtDex || []), poke.dexId, evolved.dexId])],
         };
       });
@@ -6902,6 +6919,7 @@ export default function PokemonWalker({ onStop }) {
           vault={appState.stepVault}
           buddy={appState.buddy}
           onClose={() => setDetailPokemon(null)}
+          freeEvos={appState.freeEvolutionCredits || 0}
           onEvolve={handleEvolve}
           onSetBuddy={handleSetBuddy}
           evolving={evolving}
@@ -7368,9 +7386,18 @@ export default function PokemonWalker({ onStop }) {
                               </div>
                             );
                           })}
+                          {/* a free evolution is spent in the Pokémon's own popup, so
+                              this reports rather than acts */}
+                          <div className={`pv-pack evo${(appState.freeEvolutionCredits || 0) > 0 ? ' pv-pack-has' : ''}`}>
+                            <span className="pv-pack-tier">evolution</span>
+                            <span className="pv-pack-count">{appState.freeEvolutionCredits || 0}</span>
+                            {(appState.freeEvolutionCredits || 0) > 0
+                              ? <span className="pv-pack-use">use in PC</span>
+                              : <span className="pv-pack-empty">—</span>}
+                          </div>
                         </div>
-                        {totalPacks > 0 && (
-                          <div className="pv-expiry">⚠ Unopened packs are lost at midnight</div>
+                        {(totalPacks > 0 || (appState.freeEvolutionCredits || 0) > 0) && (
+                          <div className="pv-expiry">⚠ Unopened packs and free evolutions are lost at midnight</div>
                         )}
                       </div>
 
