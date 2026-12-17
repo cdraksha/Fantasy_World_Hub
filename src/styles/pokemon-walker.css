@@ -5991,20 +5991,42 @@
   --mb-wash:  #fdf6e3;
   --mb-metal: linear-gradient(135deg, #fdf3d4 0%, #f0cf7a 38%, #d4a32b 60%, #f8e6b4 100%);
 }
+.mb-fiveFifteen {
+  --mb-ink:   #1f6b60;
+  --mb-deep:  #124a42;
+  --mb-line:  #8fd6c9;
+  --mb-wash:  #eefaf7;
+  --mb-metal: linear-gradient(135deg, #eefaf7 0%, #b9e8dd 38%, #6cc3b2 60%, #dff5ef 100%);
+}
+.mb-fifteenNotOut {
+  --mb-ink:   #245986;
+  --mb-deep:  #163c5e;
+  --mb-line:  #8fbde6;
+  --mb-wash:  #eef5fc;
+  --mb-metal: linear-gradient(135deg, #eef5fc 0%, #bcd9f2 38%, #6fa6d8 60%, #e0edfa 100%);
+}
+/* the whole badge is one bordered card, like every other section */
+.mb {
+  border: 1.5px solid var(--mb-line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+}
 .mb-toggle {
   width: 100%;
   display: flex;
   align-items: center;
   gap: 9px;
   background: var(--mb-metal);
-  border: 1.5px solid var(--mb-line);
-  border-radius: 9px;
-  padding: 7px 10px;
+  border: none;
+  border-bottom: 1.5px solid var(--mb-line);
+  padding: 8px 11px;
   cursor: pointer;
   text-align: left;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.65);
 }
 .mb-toggle:hover { filter: brightness(1.04); }
+.mb-toggle:only-child { border-bottom: none; }
 .mb-medal { font-size: 17px; line-height: 1; flex-shrink: 0; }
 .mb-head { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .mb-name {
@@ -6036,7 +6058,7 @@
 }
 .mb-pill-go   { background: #16a34a; border-color: #15803d; color: #fff; }
 .mb-pill-dead { background: #fff; border-color: #e5b4b4; color: #b91c1c; }
-.mb-body { padding: 7px 0 2px; display: flex; flex-direction: column; gap: 6px; }
+.mb-body { padding: 10px 11px 11px; display: flex; flex-direction: column; gap: 7px; }
 .mb-boxes { display: flex; gap: 5px; }
 .mb-box {
   flex: 1;
