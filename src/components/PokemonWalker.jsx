@@ -129,7 +129,7 @@ const FASTING_PRESETS = {
     { hours: 16, days: 30, graceDays: 1,
       reward: { type: 'pack', packTier: 'epic', count: 10, label: '10× Epic Packs' },
       penalty: { type: 'hardFail', label: 'Buddy loses all steps + Buddy frozen 30 days + 5 Common Pokémon released' },
-      bonusReward: { label: '3× Free Evolutions + 5× Common + 1× Rare + 1× Epic Pack', freeEvolutions: 3, packs: { common: 5, rare: 1, epic: 1 } } },
+      bonusReward: { label: '3 free evolutions (PC) + 5× Common + 1× Rare + 1× Epic Pack', freeEvolutions: 3, packs: { common: 5, rare: 1, epic: 1 } } },
   ],
 };
 
@@ -598,11 +598,17 @@ const WATER_MILESTONES = [
   { days: 100, reward: { buddySteps: 50000, packs: { common: 10, epic: 5 } } },
 ];
 
+// Free evolutions are a credit, not a Pokémon: they sit in the vault and are
+// spent on a specific Pokémon from the PC. Every reward that grants them says
+// so the same way, through these.
+const freeEvoLabel = n => `${n} free evolution${n === 1 ? '' : 's'}`;
+const FREE_EVO_WHERE = 'Free evolutions are spent on a Pokémon in the PC.';
+
 function waterRewardLabel(r) {
   const parts = [];
   if (r.buddySteps) parts.push(`Buddy +${r.buddySteps.toLocaleString()} steps`);
   if (r.packs) Object.entries(r.packs).forEach(([t, c]) => parts.push(`${c}× ${t}`));
-  if (r.freeEvolutions) parts.push(`${r.freeEvolutions}× free evos`);
+  if (r.freeEvolutions) parts.push(`${freeEvoLabel(r.freeEvolutions)} (PC)`);
   if (r.eggs) parts.push(`${r.eggs}× starter eggs`);
   return parts.join(' · ');
 }
@@ -5978,7 +5984,7 @@ export default function PokemonWalker({ onStop }) {
           freeEvolutionCredits: (prev.freeEvolutionCredits || 0) + WEIGHT_GOAL_FREE_EVOS,
           weightGoal: { ...prev.weightGoal, claimedReward: true },
           challengeLog: [{ date: todayString(), type: 'weightGoal', tier: 'epic',
-            outcome: `Reached ${WEIGHT_GOAL_KG}kg — 20 common + 10 rare + 5 epic + ${WEIGHT_GOAL_BUDDY_STEPS.toLocaleString()} buddy steps + ${WEIGHT_GOAL_FREE_EVOS} free evolution` },
+            outcome: `Reached ${WEIGHT_GOAL_KG}kg — 20 common + 10 rare + 5 epic + ${WEIGHT_GOAL_BUDDY_STEPS.toLocaleString()} buddy steps + ${freeEvoLabel(WEIGHT_GOAL_FREE_EVOS)}` },
             ...(prev.challengeLog || [])],
         };
       });
@@ -7711,6 +7717,11 @@ export default function PokemonWalker({ onStop }) {
                             <div className="pkbox-head">
                               <span className="pkbox-dot" />
                               <span className="pkbox-title">PC</span>
+                              {(appState.freeEvolutionCredits || 0) > 0 && (
+                                <span className="pkbox-evo" title={FREE_EVO_WHERE}>
+                                  🎟 {appState.freeEvolutionCredits} free evo{appState.freeEvolutionCredits === 1 ? '' : 's'}
+                                </span>
+                              )}
                               <span className="pkbox-count">{allPokes.length}<i> stored</i></span>
                             </div>
                             <div className="pkbox-body">
@@ -8328,11 +8339,12 @@ export default function PokemonWalker({ onStop }) {
                                     <span className={`mb-chip mb-chip-${t}`} key={t}>{n} {t}</span>
                                   ))}
                                   {cfg.freeEvolutions > 0 && (
-                                    <span className="mb-chip mb-chip-evo">
-                                      {cfg.freeEvolutions} free evolution{cfg.freeEvolutions === 1 ? '' : 's'}
+                                    <span className="mb-chip mb-chip-evo" title={FREE_EVO_WHERE}>
+                                      {freeEvoLabel(cfg.freeEvolutions)}
                                     </span>
                                   )}
                                 </span>
+                                {cfg.freeEvolutions > 0 && <span className="rw-where">{FREE_EVO_WHERE}</span>}
                               </div>
 
                               {supersededBy && (
@@ -10229,8 +10241,9 @@ export default function PokemonWalker({ onStop }) {
                                   <span className="mb-chip mb-chip-rare">10 rare</span>
                                   <span className="mb-chip mb-chip-epic">5 epic</span>
                                   <span className="mb-chip mb-chip-evo">{fmtNum(WEIGHT_GOAL_BUDDY_STEPS)} buddy steps</span>
-                                  <span className="mb-chip mb-chip-evo">{WEIGHT_GOAL_FREE_EVOS} free evolution</span>
+                                  <span className="mb-chip mb-chip-evo" title={FREE_EVO_WHERE}>{freeEvoLabel(WEIGHT_GOAL_FREE_EVOS)}</span>
                                 </span>
+                                <span className="rw-where">{FREE_EVO_WHERE}</span>
                               </div>
 
                               <div className="wg-goal-note">No penalty — missing it costs nothing.</div>
