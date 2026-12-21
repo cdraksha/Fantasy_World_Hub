@@ -1140,29 +1140,48 @@ async function fetchBaseFormPokemon(tier, ownedDexIds, maxTries = 10) {
 // in any game — left alone it offers a bar that would hand over a free Manaphy.
 const NEVER_EVOLVES = new Set([489]);
 
-async function fetchEvolution(dexId) {
-  if (NEVER_EVOLVES.has(Number(dexId))) return null;
+// What a step up the chain costs. Taken from the species' own position, not
+// from how many times this app has evolved it: a rare pulled from a pack is
+// already a second-stage Pokémon even though the app has never touched it.
+const EVOLVE_COST_FIRST = 50000;
+const EVOLVE_COST_LATER = 100000;
+const evolveCostFor = p =>
+  (p?.hasPreEvo === true || (p?.timesEvolved || 0) > 0) ? EVOLVE_COST_LATER : EVOLVE_COST_FIRST;
+
+// Walks the chain once and answers both questions: what it becomes next, and
+// whether anything comes before it.
+async function fetchEvoInfo(dexId) {
+  if (NEVER_EVOLVES.has(Number(dexId))) return { next: null, hasPreEvo: null };
   const specRes = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${dexId}`);
-  if (!specRes.ok) return null;
+  if (!specRes.ok) return { next: null, hasPreEvo: null };
   const spec = await specRes.json();
   const chainRes = await fetch(spec.evolution_chain.url);
-  if (!chainRes.ok) return null;
+  if (!chainRes.ok) return { next: null, hasPreEvo: null };
   const { chain } = await chainRes.json();
 
-  function findNext(node, targetId) {
-    const nodeId = parseInt(node.species.url.split('/').filter(Boolean).pop());
-    if (nodeId === targetId) {
-      if (node.evolves_to.length === 0) return null;
-      return parseInt(node.evolves_to[0].species.url.split('/').filter(Boolean).pop());
+  const idOf = node => parseInt(node.species.url.split('/').filter(Boolean).pop());
+
+  // depth 0 is the base form, so anything deeper has a pre-evolution
+  function find(node, depth) {
+    if (idOf(node) === Number(dexId)) {
+      return {
+        next: node.evolves_to.length ? idOf(node.evolves_to[0]) : null,
+        hasPreEvo: depth > 0,
+      };
     }
     for (const child of node.evolves_to) {
-      const r = findNext(child, targetId);
-      if (r !== undefined) return r;
+      const r = find(child, depth + 1);
+      if (r) return r;
     }
-    return undefined;
+    return null;
   }
 
-  return findNext(chain, dexId) ?? null;
+  // not found in its own chain shouldn't happen, but null beats a wrong price
+  return find(chain, 0) || { next: null, hasPreEvo: null };
+}
+
+async function fetchEvolution(dexId) {
+  return (await fetchEvoInfo(dexId)).next;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
@@ -1797,14 +1816,17 @@ function TypeBadge({ type }) {
 function PokemonDetailPopup({ pokemon, allPokemon, vault, buddy, freeEvos, onClose, onEvolve, onSetBuddy, evolving }) {
   const ownedCount = allPokemon.filter(p => p.dexId === pokemon.dexId).length;
   const timesEvolved = pokemon.timesEvolved || 0;
-  const evolveCost = timesEvolved === 0 ? 50000 : 100000;
   const isEvolving = evolving === pokemon.uid;
-  const [nextEvoId, setNextEvoId] = useState(undefined); // undefined=loading, null=none, number=has evo
+  const [evoInfo, setEvoInfo] = useState(undefined); // undefined=loading, else {next, hasPreEvo}
 
   useEffect(() => {
-    setNextEvoId(undefined);
-    fetchEvolution(pokemon.dexId).then(setNextEvoId).catch(() => setNextEvoId(null));
+    setEvoInfo(undefined);
+    fetchEvoInfo(pokemon.dexId).then(setEvoInfo).catch(() => setEvoInfo({ next: null, hasPreEvo: null }));
   }, [pokemon.dexId]);
+
+  const nextEvoId = evoInfo === undefined ? undefined : evoInfo.next;
+  // the chain decides the price, so a rare pulled mid-chain pays the 100k step
+  const evolveCost = evolveCostFor(evoInfo ? { ...pokemon, hasPreEvo: evoInfo.hasPreEvo ?? pokemon.hasPreEvo } : pokemon);
 
   const canEvolveMore = timesEvolved < 2 && nextEvoId !== null;
 
@@ -3960,24 +3982,30 @@ export default function PokemonWalker({ onStop }) {
   const stepsWarningChecked = useRef(false);
   const evoCheckedUids = useRef(new Set());
 
-  // When Pokémon panel opens, fetch nextEvoDexId for any Pokémon that don't have it yet
+  // When the Pokémon panel or the buddy picker opens, fill in each Pokémon's
+  // evolution facts: what it becomes next, and whether anything comes before it
+  // (the second is what decides 50k vs 100k).
   useEffect(() => {
-    if (!showMyPokemonPanel || !appState) return;
-    const unchecked = appState.pokemon.filter(p => p.nextEvoDexId === undefined && !evoCheckedUids.current.has(p.uid));
+    if (!(showMyPokemonPanel || showBuddyPicker) || !appState) return;
+    const unchecked = appState.pokemon.filter(p =>
+      (p.nextEvoDexId === undefined || p.hasPreEvo === undefined) && !evoCheckedUids.current.has(p.uid));
     if (unchecked.length === 0) return;
     unchecked.forEach(p => evoCheckedUids.current.add(p.uid));
     Promise.all(
-      unchecked.map(async p => ({ uid: p.uid, nextEvoDexId: (await fetchEvolution(p.dexId).catch(() => null)) ?? null }))
+      unchecked.map(async p => ({
+        uid: p.uid,
+        ...(await fetchEvoInfo(p.dexId).catch(() => ({ next: null, hasPreEvo: null }))),
+      }))
     ).then(results => {
       setAppState(prev => ({
         ...prev,
         pokemon: prev.pokemon.map(p => {
           const r = results.find(r => r.uid === p.uid);
-          return r ? { ...p, nextEvoDexId: r.nextEvoDexId } : p;
+          return r ? { ...p, nextEvoDexId: r.next ?? null, hasPreEvo: r.hasPreEvo } : p;
         }),
       }));
     });
-  }, [showMyPokemonPanel]);
+  }, [showMyPokemonPanel, showBuddyPicker]);
 
 
   // ─── Keep window refs for PackOpeningScreen ───────────────────────────
@@ -4219,7 +4247,16 @@ export default function PokemonWalker({ onStop }) {
     const buddyPoke = appState?.buddy ? appState.pokemon.find(p => p.uid === appState.buddy) : null;
     if (!buddyPoke) { setBuddyNextEvoId(null); return; }
     setBuddyNextEvoId(undefined);
-    fetchEvolution(buddyPoke.dexId).then(setBuddyNextEvoId).catch(() => setBuddyNextEvoId(null));
+    fetchEvoInfo(buddyPoke.dexId).then(info => {
+      setBuddyNextEvoId(info.next);
+      // the home ring prices off the Pokémon itself, so cache the answer there
+      if (buddyPoke.hasPreEvo === undefined && info.hasPreEvo !== null) {
+        setAppState(prev => ({
+          ...prev,
+          pokemon: prev.pokemon.map(p => p.uid === buddyPoke.uid ? { ...p, hasPreEvo: info.hasPreEvo } : p),
+        }));
+      }
+    }).catch(() => setBuddyNextEvoId(null));
   }, [appState?.buddy, appState?.pokemon.find(p => p.uid === appState?.buddy)?.dexId]);
 
   // One-time init of wedding challenge start date/weight when weight is first logged
@@ -4830,7 +4867,8 @@ export default function PokemonWalker({ onStop }) {
     const isEgg = !!eggOpening;
     setPackOpening(null);
     setEggOpening(null);
-    const nextEvoDexId = await fetchEvolution(fetched.dexId).catch(() => null) ?? null;
+    const caughtEvo = await fetchEvoInfo(fetched.dexId).catch(() => ({ next: null, hasPreEvo: null }));
+    const nextEvoDexId = caughtEvo.next ?? null;
     setAppState(prev => {
       const newPoke = {
         uid: makeUID(),
@@ -4845,6 +4883,7 @@ export default function PokemonWalker({ onStop }) {
         onTeam: false,
         buddySteps: 0,
         nextEvoDexId,
+        hasPreEvo: caughtEvo.hasPreEvo,
       };
       const newPokemon = [...prev.pokemon, newPoke];
       const newAch = checkAchievements({ ...prev, pokemon: newPokemon });
@@ -4893,18 +4932,21 @@ export default function PokemonWalker({ onStop }) {
     if (!poke) return;
     const timesEvolved = poke.timesEvolved || 0;
     if (timesEvolved >= 2) return;
-    const cost = free ? 0 : (timesEvolved === 0 ? 50000 : 100000);
-    if (free ? (appState.freeEvolutionCredits || 0) < 1 : appState.stepVault < cost) return;
+    if (free && (appState.freeEvolutionCredits || 0) < 1) return;
 
     setEvolving(uid);
     try {
-      const nextId = await fetchEvolution(poke.dexId);
+      const info = await fetchEvoInfo(poke.dexId);
+      const nextId = info.next;
       if (!nextId) { setEvolving(null); return; }
-      const [evolved, nextNextId] = await Promise.all([
+      // price off the freshly-walked chain rather than the cache
+      const cost = free ? 0 : evolveCostFor({ ...poke, hasPreEvo: info.hasPreEvo ?? poke.hasPreEvo });
+      if (!free && appState.stepVault < cost) { setEvolving(null); return; }
+      const [evolved, nextInfo] = await Promise.all([
         fetchPokemonById(nextId),
-        fetchEvolution(nextId).catch(() => null),
+        fetchEvoInfo(nextId).catch(() => ({ next: null })),
       ]);
-      const nextEvoDexId = nextNextId ?? null;
+      const nextEvoDexId = nextInfo.next ?? null;
       setAppState(prev => {
         // re-check against live state, not the stale closure above
         if (free ? (prev.freeEvolutionCredits || 0) < 1 : prev.stepVault < cost) return prev;
@@ -4914,7 +4956,7 @@ export default function PokemonWalker({ onStop }) {
           freeEvolutionCredits: free ? (prev.freeEvolutionCredits || 0) - 1 : (prev.freeEvolutionCredits || 0),
           pokemon: prev.pokemon.map(p =>
             p.uid === uid
-              ? { ...p, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types, timesEvolved: timesEvolved + 1, buddySteps: 0, nextEvoDexId }
+              ? { ...p, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types, timesEvolved: timesEvolved + 1, buddySteps: 0, nextEvoDexId, hasPreEvo: true }
               : p
           ),
           evolutionLog: [{ date: todayString(), from: poke.name, to: evolved.name, method: free ? 'free' : 'vault' }, ...(prev.evolutionLog || [])],
@@ -4922,7 +4964,7 @@ export default function PokemonWalker({ onStop }) {
         };
       });
       setDetailPokemon(prev => prev?.uid === uid
-        ? { ...prev, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types, timesEvolved: timesEvolved + 1, buddySteps: 0, nextEvoDexId }
+        ? { ...prev, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types, timesEvolved: timesEvolved + 1, buddySteps: 0, nextEvoDexId, hasPreEvo: true }
         : prev
       );
     } catch { /* silently fail */ }
@@ -4987,24 +5029,27 @@ export default function PokemonWalker({ onStop }) {
   const handleBuddyEvolve = async () => {
     if (!appState?.buddy || evolving) return;
     const poke = appState.pokemon.find(p => p.uid === appState.buddy);
-    const evolveCost = (poke.timesEvolved || 0) === 0 ? 50000 : 100000;
-    if (!poke || (poke.buddySteps || 0) < evolveCost) return;
+    if (!poke) return;
     setEvolving(appState.buddy);
     try {
-      const nextId = await fetchEvolution(poke.dexId);
-      if (!nextId) {
+      const info = await fetchEvoInfo(poke.dexId);
+      if (!info.next) {
         setDeltaFlash(`${poke.name} has no further evolution`);
         setTimeout(() => setDeltaFlash(null), 3000);
         setEvolving(null);
         return;
       }
-      const [evolved, nextNextId] = await Promise.all([fetchPokemonById(nextId), fetchEvolution(nextId).catch(() => null)]);
-      const nextEvoDexId = nextNextId ?? null;
+      const nextId = info.next;
+      // price off the freshly-walked chain rather than the cache
+      const evolveCost = evolveCostFor({ ...poke, hasPreEvo: info.hasPreEvo ?? poke.hasPreEvo });
+      if ((poke.buddySteps || 0) < evolveCost) { setEvolving(null); return; }
+      const [evolved, nextInfo] = await Promise.all([fetchPokemonById(nextId), fetchEvoInfo(nextId).catch(() => ({ next: null }))]);
+      const nextEvoDexId = nextInfo.next ?? null;
       setAppState(prev => ({
         ...prev,
         pokemon: prev.pokemon.map(p =>
           p.uid === prev.buddy
-            ? { ...p, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types, timesEvolved: (p.timesEvolved || 0) + 1, buddySteps: (p.buddySteps || 0) - evolveCost, nextEvoDexId }
+            ? { ...p, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types, timesEvolved: (p.timesEvolved || 0) + 1, buddySteps: (p.buddySteps || 0) - evolveCost, nextEvoDexId, hasPreEvo: true }
             : p
         ),
         evolutionLog: [{ date: todayString(), from: poke.name, to: evolved.name, method: 'buddy' }, ...(prev.evolutionLog || [])],
@@ -5130,7 +5175,7 @@ export default function PokemonWalker({ onStop }) {
           ...prev,
           pokemon: prev.pokemon.map(p =>
             p.uid === uid
-              ? { ...p, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types, timesEvolved: (p.timesEvolved || 0) + 1, nextEvoDexId }
+              ? { ...p, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types, timesEvolved: (p.timesEvolved || 0) + 1, nextEvoDexId, hasPreEvo: true }
               : p
           ),
           evolutionLog: [{ date: todayString(), from: poke.name, to: evolved.name, method: 'fasting' }, ...(prev.evolutionLog || [])],
@@ -5263,7 +5308,7 @@ export default function PokemonWalker({ onStop }) {
         const nextTierIdx = sa ? tierOrder.indexOf(sa.tier) + 1 : -1;
         return {
           ...prev,
-          pokemon: prev.pokemon.map(p => p.uid === uid ? { ...p, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types, timesEvolved: (p.timesEvolved || 0) + 1, buddySteps: 0, nextEvoDexId: nextEvoDexIdSugar } : p),
+          pokemon: prev.pokemon.map(p => p.uid === uid ? { ...p, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types, timesEvolved: (p.timesEvolved || 0) + 1, buddySteps: 0, nextEvoDexId: nextEvoDexIdSugar, hasPreEvo: true } : p),
           evolutionLog: [{ date: todayString(), from: poke.name, to: evolved.name, method: 'sugar' }, ...(prev.evolutionLog || [])],
           caughtDex: [...new Set([...(prev.caughtDex || []), poke.dexId, evolved.dexId])],
           sugar: {
@@ -6551,7 +6596,10 @@ export default function PokemonWalker({ onStop }) {
         const chosen = buddyPickUid ? all.find(p => p.uid === buddyPickUid) : null;
         if (chosen) {
           const maxed = isMaxEvolved(chosen);
-          const cost = (chosen.timesEvolved || 0) === 0 ? 50000 : 100000;
+          const cost = evolveCostFor(chosen);
+          // the picker's checker is still walking this one's chain, so we don't
+          // yet know whether it starts mid-chain and costs 100k
+          const costUnknown = chosen.hasPreEvo === undefined && (chosen.timesEvolved || 0) === 0;
           const banked = chosen.buddySteps || 0;
           const pct = Math.min(100, (banked / cost) * 100);
           const { total: carry } = strandedSteps(all, chosen.uid);
@@ -6573,6 +6621,8 @@ export default function PokemonWalker({ onStop }) {
                   </div>
                   {maxed ? (
                     <div className="bp-maxed">Fully evolved — steps banked here can't be spent.</div>
+                  ) : costUnknown ? (
+                    <div className="dcs-line">Checking evolution…</div>
                   ) : (
                     <>
                       <div className="bp-bar"><div className="bp-bar-fill" style={{ width: `${pct}%` }} /></div>
@@ -6624,7 +6674,8 @@ export default function PokemonWalker({ onStop }) {
                   <div className="bp-grid">
                     {list.map(p => {
                       const maxed = isMaxEvolved(p);
-                      const cost = (p.timesEvolved || 0) === 0 ? 50000 : 100000;
+                      const cost = evolveCostFor(p);
+                      const costUnknown = p.hasPreEvo === undefined && (p.timesEvolved || 0) === 0;
                       const banked = p.buddySteps || 0;
                       return (
                         <button
@@ -6639,6 +6690,8 @@ export default function PokemonWalker({ onStop }) {
                           <span className="bp-name">{p.name}</span>
                           {maxed
                             ? <span className="bp-fresh">max evolution</span>
+                            : costUnknown
+                            ? <span className="bp-fresh">checking…</span>
                             : <span className="bp-steps">{fmtNum(Math.max(0, cost - banked))} to evolve</span>}
                           {dupes[Number(p.dexId)] > 1 && p.timesEvolved > 0 && (
                             <span className="bp-dupe">evolved ×{p.timesEvolved}</span>
@@ -7008,7 +7061,7 @@ export default function PokemonWalker({ onStop }) {
                   const statsCtx = statsContext(appState);
                   const buddyPoke = appState.buddy ? appState.pokemon.find(p => p.uid === appState.buddy) : null;
                   const buddySteps = buddyPoke?.buddySteps || 0;
-                  const buddyEvolveCost = (buddyPoke?.timesEvolved || 0) === 0 ? 50000 : 100000;
+                  const buddyEvolveCost = evolveCostFor(buddyPoke);
                   const buddyPct = Math.min(100, (buddySteps / buddyEvolveCost) * 100);
                   const ringColor = buddyPct >= 100 ? '#16a34a' : buddyPct >= 50 ? '#FFCB05' : '#9ca3af';
                   const ringGradient = buddyPoke
