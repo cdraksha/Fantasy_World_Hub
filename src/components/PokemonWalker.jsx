@@ -1278,6 +1278,21 @@ function makeUID() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
+// The reverse of makeUID, for entries saved before they carried a date.
+// makeUID ends in Date.now() in base36 (8 chars for any year from 2004 to
+// 2059); the wedding-victory uids spell the timestamp out. Anything else, or
+// anything outside the app's own lifetime, is left blank rather than guessed.
+function dateFromUID(uid) {
+  if (typeof uid !== 'string') return null;
+  let ms = null;
+  const wc = uid.match(/^wc-\d{4}-\d{2}-\d+-(\d{13})/);
+  if (wc) ms = Number(wc[1]);
+  else if (/^[0-9a-z]{12,}$/.test(uid)) ms = parseInt(uid.slice(-8), 36);
+  if (!ms || ms < 1704067200000 || ms > Date.now() + 864e5) return null;
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function defaultState(steps) {
   return {
     initialized: true,
@@ -1518,8 +1533,29 @@ function loadState() {
       const septTarget = augSteps ? Math.round(augSteps * 1.05) : 326597;
       saved.monthlyChallenge = { month: '2026-09', target: septTarget, baseMonth: '2026-08', baseSteps: augSteps, streak: 1, pendingClaim: null, history: [] };
     }
-    // Stamp count:1 on any pokemon missing it
-    if (saved.pokemon) saved.pokemon = saved.pokemon.map(p => p.count !== undefined ? p : { ...p, count: 1 });
+    // Two paths used to stack a duplicate onto the existing entry as `count`
+    // instead of storing it. Nothing has read that number since the badge it
+    // was built for was removed, so those Pokémon were invisible: split them
+    // back out into real entries.
+    if (!saved.dupesUnstacked && saved.pokemon) {
+      const out = [];
+      saved.pokemon.forEach(p => {
+        const { count, ...rest } = p;
+        out.push(rest);
+        // the extras are plain copies — buddy steps and team slot stay with the original
+        for (let i = 1; i < (count || 1); i++) {
+          out.push({ ...rest, uid: makeUID(), buddySteps: 0, onTeam: false, isLoan: false });
+        }
+      });
+      saved.pokemon = out;
+      saved.dupesUnstacked = true;
+    }
+    // The loan and wedding-victory Pokémon were stored without a caught date.
+    // Both uid formats carry the moment they were made, so read it back rather
+    // than leaving them blank.
+    if (saved.pokemon) {
+      saved.pokemon = saved.pokemon.map(p => p.caughtDate ? p : { ...p, caughtDate: dateFromUID(p.uid) || undefined });
+    }
     // One-time fix: reset nextEvoDexId for evolved pokemon so background checker re-validates final-form status
     if (!saved.evolvedNextEvoFixed && saved.pokemon) {
       saved.pokemon = saved.pokemon.map(p => (p.timesEvolved > 0) ? { ...p, nextEvoDexId: undefined } : p);
@@ -3970,7 +4006,8 @@ export default function PokemonWalker({ onStop }) {
   const [dexRegion, setDexRegion] = useState('Kanto');
   const [showDexList, setShowDexList] = useState(false);
   const [pcTier, setPcTier] = useState(null);            // which PC box is open
-  const [showPcAll, setShowPcAll] = useState(false);     // the whole PC, newest first
+  const [showPcAll, setShowPcAll] = useState(false);     // the whole PC in one list
+  const [pcSort, setPcSort] = useState('new');           // new | old | az
   const [dexUnlocks, setDexUnlocks] = useState([]);      // dexIds awaiting their fanfare
   const [showWeightGoalPanel, setShowWeightGoalPanel] = useState(false);
   const [buddySwapOpen, setBuddySwapOpen] = useState(false);
@@ -4714,6 +4751,7 @@ export default function PokemonWalker({ onStop }) {
             xp: 0,
             level: 1,
             isLoan: true,
+            caughtDate: todayString(),
           }],
           loan: {
             ...prev.loan,
@@ -4863,10 +4901,9 @@ export default function PokemonWalker({ onStop }) {
         // re-check against live state — this is the only atomic place to do it
         if ((prev.stepVault || 0) < ms.threshold) return prev;
         if ((prev.claimedVaultMilestones || []).includes(milestoneKey)) return prev;
-        const existingIdx = prev.pokemon.findIndex(p => p.dexId === poke.dexId);
-        const updatedPokemon = existingIdx !== -1
-          ? prev.pokemon.map((p, i) => i === existingIdx ? { ...p, count: (p.count || 1) + 1 } : p)
-          : [...prev.pokemon, { uid: makeUID(), ...poke, packTier: 'common', buddySteps: 0, caughtDate: todayString(), onTeam: false, count: 1 }];
+        // the PC holds Pokémon, not species: a second Larvitar is its own entry,
+        // with its own buddy steps and its own evolution
+        const updatedPokemon = [...prev.pokemon, { uid: makeUID(), ...poke, packTier: 'common', buddySteps: 0, caughtDate: todayString(), onTeam: false }];
         return {
           ...prev,
           stepVault: (prev.stepVault || 0) - ms.threshold,
@@ -4908,15 +4945,12 @@ export default function PokemonWalker({ onStop }) {
     if (!milestoneReveal) return;
     const { fetchedTeam, packTier, milestoneKey, threshold, trainer } = milestoneReveal;
     setAppState(prev => {
-      let updatedPokemon = [...prev.pokemon];
-      for (const p of fetchedTeam) {
-        const existingIdx = updatedPokemon.findIndex(pk => pk.dexId === p.dexId);
-        if (existingIdx !== -1) {
-          updatedPokemon[existingIdx] = { ...updatedPokemon[existingIdx], count: (updatedPokemon[existingIdx].count || 1) + 1 };
-        } else {
-          updatedPokemon.push({ uid: makeUID(), ...p, packTier, buddySteps: 0, caughtDate: todayString(), onTeam: false, count: 1 });
-        }
-      }
+      // a trainer's team lands whole — a species already in the PC gets a second
+      // entry rather than a counter, so each copy can be a buddy and evolve
+      const updatedPokemon = [
+        ...prev.pokemon,
+        ...fetchedTeam.map(p => ({ uid: makeUID(), ...p, packTier, buddySteps: 0, caughtDate: todayString(), onTeam: false })),
+      ];
       return {
         ...prev,
         stepVault: (prev.stepVault || 0) - threshold,
@@ -5450,7 +5484,7 @@ export default function PokemonWalker({ onStop }) {
       const shuffled = [...STARTERS_POOL].sort(() => Math.random() - 0.5);
       const picked = shuffled.slice(0, 3);
       const pokes = await Promise.all(picked.map(id => fetchPokemonById(id)));
-      const newPokes = pokes.map(p => ({ ...p, uid: `wc-${month}-${p.dexId}-${Date.now()}${Math.random()}`, packTier: 'epic', buddySteps: 0 }));
+      const newPokes = pokes.map(p => ({ ...p, uid: `wc-${month}-${p.dexId}-${Date.now()}${Math.random()}`, packTier: 'epic', buddySteps: 0, caughtDate: todayString() }));
       const monthLabel2 = new Date(month + '-02').toLocaleString('default', { month: 'long', year: 'numeric' });
       setAppState(prev => {
         // this one is claimable per month, so key the check on the month
@@ -6928,7 +6962,7 @@ export default function PokemonWalker({ onStop }) {
                       <span className="pkdex-sprite">{p.sprite && <img src={p.sprite} alt="" loading="lazy" />}</span>
                       <span className="pkdex-name pc-name">
                         {p.name}
-                        {p.timesEvolved > 0 && <i className="dexd-tag">×{p.timesEvolved}</i>}
+                        {p.timesEvolved > 0 && <i className="dexd-tag">evolved</i>}
                         {p.uid === appState.buddy && <i className="dexd-tag dexd-tag-buddy">buddy</i>}
                       </span>
                       <span className="dexd-chev">›</span>
@@ -6950,15 +6984,33 @@ export default function PokemonWalker({ onStop }) {
         // when a day brought several at once
         const rows = (appState.pokemon || [])
           .map((p, i) => ({ p, i }))
-          .sort((a, b) =>
-            String(b.p.caughtDate || '').localeCompare(String(a.p.caughtDate || '')) || b.i - a.i);
+          .sort((a, b) => {
+            const da = String(a.p.caughtDate || ''), db = String(b.p.caughtDate || '');
+            if (pcSort === 'az') return String(a.p.name).localeCompare(String(b.p.name)) || db.localeCompare(da);
+            // an unknown date is not the oldest one — it goes last either way
+            if (!da !== !db) return da ? -1 : 1;
+            return pcSort === 'old'
+              ? (da.localeCompare(db) || a.i - b.i)
+              : (db.localeCompare(da) || b.i - a.i);
+          });
+        const species = new Set(rows.map(r => Number(r.p.dexId))).size;
         return (
           <div className="pw-popup-overlay" onClick={() => setShowPcAll(false)}>
             <div className="evo-modal" onClick={e => e.stopPropagation()}>
               <div className="evo-header">
-                <span className="evo-title">PC · newest first</span>
+                <span className="evo-title">PC</span>
                 <span className="evo-count">{rows.length}</span>
                 <button className="evo-close" onClick={() => setShowPcAll(false)}>✕</button>
+              </div>
+              <div className="sh-filter pcsort">
+                <select className="wg-select sh-month" value={pcSort} onChange={e => setPcSort(e.target.value)}>
+                  <option value="new">Newest first</option>
+                  <option value="old">Oldest first</option>
+                  <option value="az">A–Z</option>
+                </select>
+                <span className="sh-filter-sum">
+                  {rows.length} stored · {species} species
+                </span>
               </div>
               {rows.length === 0 ? (
                 <div className="sh-empty">Nothing stored yet.</div>
@@ -6976,7 +7028,7 @@ export default function PokemonWalker({ onStop }) {
                         <span className="pkdex-sprite">{p.sprite && <img src={p.sprite} alt="" loading="lazy" />}</span>
                         <span className="pkdex-name pc-name">
                           {p.name}
-                          {p.timesEvolved > 0 && <i className="dexd-tag">×{p.timesEvolved}</i>}
+                          {p.timesEvolved > 0 && <i className="dexd-tag">evolved</i>}
                           {p.uid === appState.buddy && <i className="dexd-tag dexd-tag-buddy">buddy</i>}
                         </span>
                         <span className="evo-date">{fmtDMY(p.caughtDate)}</span>

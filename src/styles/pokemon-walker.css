@@ -7355,3 +7355,6 @@
 }
 .dexnew-line-sub { color: #a39c8d; font-weight: 700; font-size: 9px; margin-bottom: 4px; }
 .dexnew-body .rcs-done { margin-top: 2px; }
+
+/* the log's filter bar, inside a popup that has no padding of its own */
+.pcsort { margin: 0; padding: 8px 10px 2px; flex-shrink: 0; }
