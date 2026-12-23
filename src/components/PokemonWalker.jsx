@@ -1844,7 +1844,7 @@ function PokemonDetailPopup({ pokemon, allPokemon, vault, buddy, freeEvos, onClo
           Owned ×{ownedCount} · #{pokemon.dexId}
         </div>
         <div className="pw-popup-meta">
-          Pack: {pokemon.packTier} · {pokemon.caughtDate}
+          Pack: {pokemon.packTier} · {fmtDMY(pokemon.caughtDate)}
         </div>
 
         {/* Evolution */}
@@ -3255,6 +3255,57 @@ function RewardCardStack({ cards, title, onDone }) {
   );
 }
 
+// ─── First time a species is seen ────────────────────────────────────────
+// Catch, claim, hatch or evolve — anything that puts a dexId in caughtDex for
+// the first time lands here. The Pokémon is already in the PC by now, so this
+// is just the fanfare.
+function DexUnlockPopup({ ids, pokemon, names, onClose }) {
+  const entries = ids.map(id => {
+    // the newest matching entry carries the real sprite and nickname-cased name
+    const owned = [...(pokemon || [])].reverse().find(p => Number(p.dexId) === Number(id));
+    return {
+      id,
+      name: owned?.name || names?.[id] || `#${id}`,
+      sprite: owned?.sprite || pokemonSpriteUrl(id),
+      tone: TIER_TONE[owned?.packTier] || '#cfc8ba',
+    };
+  });
+  const one = entries.length === 1;
+
+  return (
+    <div className="pw-popup-overlay" onClick={onClose}>
+      <div className="evo-modal dexnew-modal" onClick={e => e.stopPropagation()}>
+        <div className="evo-header">
+          <span className="evo-title">New to the Pokédex</span>
+          <span className="evo-count">{entries.length}</span>
+          <button className="evo-close" onClick={onClose}>✕</button>
+        </div>
+        <div className="dexnew-body">
+          <div className="dexnew-spark">✨</div>
+          {one ? (
+            <>
+              <img className="pw-popup-sprite dexnew-sprite" src={entries[0].sprite} alt="" />
+              <div className="dexnew-name">{entries[0].name}</div>
+            </>
+          ) : (
+            <div className="rcs-grid dexnew-grid">
+              {entries.map(c => (
+                <div className="rcs-chip" key={c.id} style={{ borderColor: c.tone }}>
+                  <img src={c.sprite} alt="" loading="lazy" />
+                  <span>{c.name}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="dexnew-line">Added to Pokédex</div>
+          <div className="dexnew-line dexnew-line-sub">Placed in the PC</div>
+          <button className="rcs-done" onClick={onClose}>Nice!</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // A Pokémon with nothing left to evolve into. undefined means the background
 // checker has not answered yet, which is not the same as "no".
 function isMaxEvolved(p) {
@@ -3314,7 +3365,11 @@ function HeaderClock({ dateStr }) {
 
 const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const monthLabel = m => `${MONTH_NAMES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
-const fmtDMY = d => `${d.slice(8, 10)}-${MONTH_NAMES[Number(d.slice(5, 7)) - 1].toUpperCase()}-${d.slice(0, 4)}`;
+const fmtDMY = d => {
+  const m = Number(String(d ?? '').slice(5, 7));
+  if (String(d ?? '').length < 10 || !(m >= 1 && m <= 12)) return '—';
+  return `${d.slice(8, 10)}-${MONTH_NAMES[m - 1].toUpperCase()}-${d.slice(0, 4)}`;
+};
 const dayNum = d => Math.round(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000);
 
 function WeightGraphPopup({ history, onClose }) {
@@ -3915,6 +3970,8 @@ export default function PokemonWalker({ onStop }) {
   const [dexRegion, setDexRegion] = useState('Kanto');
   const [showDexList, setShowDexList] = useState(false);
   const [pcTier, setPcTier] = useState(null);            // which PC box is open
+  const [showPcAll, setShowPcAll] = useState(false);     // the whole PC, newest first
+  const [dexUnlocks, setDexUnlocks] = useState([]);      // dexIds awaiting their fanfare
   const [showWeightGoalPanel, setShowWeightGoalPanel] = useState(false);
   const [buddySwapOpen, setBuddySwapOpen] = useState(false);
   const [buddySwapTier, setBuddySwapTier] = useState(null);
@@ -4271,6 +4328,24 @@ export default function PokemonWalker({ onStop }) {
     }));
   }, [appState?.weddingChallenge?.startDate, appState?.weight?.lastKg]);
 
+  // ─── Fanfare for anything new in the Pokédex ────────────────────────
+  // Every path that grants a Pokémon already writes caughtDex, so watching the
+  // list is the one place that cannot fall out of step with them.
+  const dexSeenRef = useRef(null);
+  const dexBackfillRef = useRef(false);
+  useEffect(() => {
+    if (!appState) return;
+    const ids = (appState.caughtDex || []).map(Number);
+    // what was already known at load is not news
+    if (dexSeenRef.current === null) { dexSeenRef.current = new Set(ids); return; }
+    const fresh = ids.filter(id => !dexSeenRef.current.has(id));
+    if (fresh.length === 0) return;
+    fresh.forEach(id => dexSeenRef.current.add(id));
+    // the backfill below re-adds Pokémon from years of history: absorb, don't celebrate
+    if (dexBackfillRef.current) { dexBackfillRef.current = false; return; }
+    setDexUnlocks(q => [...q, ...fresh.filter(id => !q.includes(id))]);
+  }, [appState?.caughtDex]);
+
   // ─── Backfill caughtDex from the evolution log ──────────────────────
   // Evolutions before the caughtDex fix only recorded the evolved form, so the
   // pre-evolution vanished from the Pokédex. The log still holds both names, so
@@ -4294,6 +4369,7 @@ export default function PokemonWalker({ onStop }) {
           });
         });
         if (added.length === 0) return prev;
+        dexBackfillRef.current = true;
         return { ...prev, caughtDex: [...(prev.caughtDex || []).map(Number), ...added] };
       });
     });
@@ -6864,6 +6940,65 @@ export default function PokemonWalker({ onStop }) {
           </div>
         );
       })()}
+      {showPcAll && (() => {
+        const legDex = new Set(
+          LEGENDARY_MILESTONES
+            .filter(m => (appState.claimedVaultMilestones || []).includes(`legendary:${m.steps}`))
+            .map(m => Number(m.dexId))
+        );
+        // the array's own order is the order they arrived, which is the tie-break
+        // when a day brought several at once
+        const rows = (appState.pokemon || [])
+          .map((p, i) => ({ p, i }))
+          .sort((a, b) =>
+            String(b.p.caughtDate || '').localeCompare(String(a.p.caughtDate || '')) || b.i - a.i);
+        return (
+          <div className="pw-popup-overlay" onClick={() => setShowPcAll(false)}>
+            <div className="evo-modal" onClick={e => e.stopPropagation()}>
+              <div className="evo-header">
+                <span className="evo-title">PC · newest first</span>
+                <span className="evo-count">{rows.length}</span>
+                <button className="evo-close" onClick={() => setShowPcAll(false)}>✕</button>
+              </div>
+              {rows.length === 0 ? (
+                <div className="sh-empty">Nothing stored yet.</div>
+              ) : (
+                <div className="evo-list">
+                  {rows.map(({ p }) => {
+                    const meta = BUDDY_TIERS.find(t => t.key === buddyTierOf(p, legDex));
+                    return (
+                      <button
+                        className="pc-row"
+                        key={p.uid}
+                        style={{ borderLeftColor: meta?.color || '#cfc8ba' }}
+                        onClick={() => { setShowPcAll(false); setDetailPokemon(p); }}
+                      >
+                        <span className="pkdex-sprite">{p.sprite && <img src={p.sprite} alt="" loading="lazy" />}</span>
+                        <span className="pkdex-name pc-name">
+                          {p.name}
+                          {p.timesEvolved > 0 && <i className="dexd-tag">×{p.timesEvolved}</i>}
+                          {p.uid === appState.buddy && <i className="dexd-tag dexd-tag-buddy">buddy</i>}
+                        </span>
+                        <span className="evo-date">{fmtDMY(p.caughtDate)}</span>
+                        <span className="dexd-chev">›</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+      {/* waits its turn behind a reward reveal, which is already on screen */}
+      {dexUnlocks.length > 0 && !badgeReveal && (
+        <DexUnlockPopup
+          ids={dexUnlocks}
+          pokemon={appState.pokemon}
+          names={dexNames}
+          onClose={() => setDexUnlocks([])}
+        />
+      )}
       {showEvoRecords && (
         <EvolutionsPopup
           log={appState.evolutionLog || []}
@@ -7788,7 +7923,14 @@ export default function PokemonWalker({ onStop }) {
                                   🎟 {appState.freeEvolutionCredits} free evo{appState.freeEvolutionCredits === 1 ? '' : 's'}
                                 </span>
                               )}
-                              <span className="pkbox-count">{allPokes.length}<i> stored</i></span>
+                              <button
+                                className="pkbox-count pkbox-stored"
+                                disabled={allPokes.length === 0}
+                                onClick={() => setShowPcAll(true)}
+                              >
+                                {allPokes.length}<i> stored</i>
+                                <span className="pkbox-arrow">›</span>
+                              </button>
                             </div>
                             <div className="pkbox-body">
                               <div className="pcgrid">

@@ -6888,6 +6888,18 @@
 .pkbox-fill { height: 100%; background: #FFCB05; border-radius: 20px; transition: width 0.3s; }
 .pkbox-count { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 900; color: #1a1a2e; flex-shrink: 0; margin-left: auto; }
 .pkbox-count i { font-style: normal; font-size: 8px; color: #a39c8d; }
+.pkbox-stored {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.pkbox-stored:hover:not(:disabled) { color: #8a6d00; }
+.pkbox-stored:hover:not(:disabled) .pkbox-arrow { color: #FFCB05; }
+.pkbox-stored:disabled { cursor: default; opacity: 0.55; }
 .pkbox-body { padding: 10px 12px 12px; }
 /* the Evolutions box is one big button */
 .pkbox-btn {
@@ -7313,3 +7325,33 @@
   font-style: italic;
   padding: 4px 2px;
 }
+
+/* ── New Pokédex entry ─────────────────────────────────────────────── */
+.dexnew-modal { max-width: 320px; }
+.dexnew-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  overflow-y: auto;
+}
+.dexnew-spark { font-size: 22px; animation: pw-pulse 1.4s ease-in-out infinite; }
+.dexnew-sprite { margin: 0; }
+.dexnew-name {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 900;
+  color: #1a1a2e;
+  text-transform: capitalize;
+}
+.dexnew-grid { width: 100%; }
+.dexnew-line {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 800;
+  color: #8a6d00;
+  letter-spacing: 0.4px;
+}
+.dexnew-line-sub { color: #a39c8d; font-weight: 700; font-size: 9px; margin-bottom: 4px; }
+.dexnew-body .rcs-done { margin-top: 2px; }
