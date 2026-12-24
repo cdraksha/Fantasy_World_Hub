@@ -315,6 +315,17 @@ const WEIGHT_GOAL_REWARD = { common: 20, rare: 10, epic: 5 };
 const WEIGHT_GOAL_BUDDY_STEPS = 30000;
 const WEIGHT_GOAL_FREE_EVOS = 1;
 
+// ─── January: five 5K runs, outside ───────────────────────────────────────
+// Logged by hand: the app counts steps, it cannot tell a 5K outdoors from a
+// day of pacing around the house.
+const RUN_START = '2026-12-25';
+const RUN_END = '2027-01-31';
+const RUN_WINDOW_LABEL = 'by 31 Jan 2027';
+const RUN_NEED = 5;
+const RUN_FREE_EVOS = 3;
+const RUN_BUDDY_STEPS = 40000;
+const initRunChallenge = () => ({ log: [], claimedReward: false, penaltyApplied: false });
+
 const DEC_MONTH = '2026-12';
 const DEC_MONTH_LABEL = 'December 2026';
 const DEC_TIERS = [
@@ -559,9 +570,17 @@ const DAY_CHALLENGES = {
   ganji: { icon: '🍚', title: '100 Day Ganji',   subtitle: 'one meal a day', target: 100, seedDays: 5 },
   acv:   { icon: '🍶', title: '100 Day ACV PQR +', subtitle: 'every day',      target: 100, seedDays: 6 },
   twoMeals: { icon: '🍛', title: '100 Day 2 Meals', subtitle: 'two meals a day', target: 100, seedDays: 0 },
+  eatWindow: {
+    icon: '⏳', title: '100 Day Eating Window', subtitle: 'fast 8–1 · light dinner by 8',
+    target: 100, seedDays: 0,
+    start: '2026-12-25',
+    rules: ['Strictly no food between 8:00 AM and 1:00 PM', 'Extremely light dinner, finished before 8:00 PM'],
+  },
 };
 const initDayChallenge = key => ({
   daysDone: DAY_CHALLENGES[key].seedDays, lastLogDate: null, log: [], claimedReward: false,
+  // one that has not begun yet dates its silence from the start, not from today
+  startedOn: DAY_CHALLENGES[key].start || null,
 });
 
 function initWeddingChallenge() {
@@ -1353,6 +1372,7 @@ function defaultState(steps) {
     singaporeTrip: { claimedReward: false, penaltyApplied: false },
     novChallenge: { claimedReward: false, penaltyApplied: false },
     decChallenge: { claimedReward: false, penaltyApplied: false },
+    runChallenge: initRunChallenge(),
     weightGoal: { claimedReward: false },
     buddyFrozenUntil: null,
     sweets: initQuotaChallenge(),
@@ -1361,6 +1381,7 @@ function defaultState(steps) {
     ganji: initDayChallenge('ganji'),
     acv: initDayChallenge('acv'),
     twoMeals: initDayChallenge('twoMeals'),
+    eatWindow: initDayChallenge('eatWindow'),
   };
 }
 
@@ -1505,6 +1526,7 @@ function loadState() {
     if (!saved.singaporeTrip) saved.singaporeTrip = { claimedReward: false, penaltyApplied: false };
     if (!saved.novChallenge) saved.novChallenge = { claimedReward: false, penaltyApplied: false };
     if (!saved.decChallenge) saved.decChallenge = { claimedReward: false, penaltyApplied: false };
+    if (!saved.runChallenge) saved.runChallenge = initRunChallenge();
     if (!saved.weightGoal) saved.weightGoal = { claimedReward: false };
     if (saved.buddyFrozenUntil === undefined) saved.buddyFrozenUntil = null;
     Object.keys(QUOTA_CHALLENGES).forEach(k => { if (!saved[k]) saved[k] = initQuotaChallenge(); });
@@ -1513,6 +1535,7 @@ function loadState() {
     if (!saved.ganji) saved.ganji = initDayChallenge('ganji');
     if (!saved.acv) saved.acv = initDayChallenge('acv');
     if (!saved.twoMeals) saved.twoMeals = initDayChallenge('twoMeals');
+    if (!saved.eatWindow) saved.eatWindow = initDayChallenge('eatWindow');
     if (saved.water.milestonesCleared === undefined) saved.water = { ...saved.water, milestonesCleared: 0 };
     if (saved.eggQueue === undefined) saved.eggQueue = 0;
     if (!saved.claimedStarterRegions) saved.claimedStarterRegions = [];
@@ -1748,7 +1771,8 @@ function loadState() {
       const c = saved[k];
       if (!c || c.failedOn || c.claimedReward) return;
       if ((c.daysDone || 0) >= DAY_CHALLENGES[k].target) return;   // finished, waiting to be claimed
-      if (!c.startedOn) { saved[k] = { ...c, startedOn: today }; return; }
+      if (DAY_CHALLENGES[k].start && today < DAY_CHALLENGES[k].start) return;  // has not begun
+      if (!c.startedOn) { saved[k] = { ...c, startedOn: DAY_CHALLENGES[k].start || today }; return; }
       const last = idleSince(c.lastLogDate || c.startedOn);
       if (daysBetween(last, today) > IDLE_FAIL_DAYS) {
         const { pokemon, released } = releaseCommons(saved, IDLE_FAIL_PENALTY);
@@ -2699,6 +2723,12 @@ const OVERALL_STATS = [
   { id: 'twoMealsDays', group: 'Challenges', label: '2 Meals Days', get: c => {
       const n = c.state.twoMeals?.daysDone || 0;
       return n ? { value: String(n), sub: 'of 100' } : null; } },
+  { id: 'eatWindowDays', group: 'Challenges', label: 'Eating Window Days', get: c => {
+      const n = c.state.eatWindow?.daysDone || 0;
+      return n ? { value: String(n), sub: 'of 100' } : null; } },
+  { id: 'janRuns', group: 'Challenges', label: '5K Runs Outside', get: c => {
+      const n = (c.state.runChallenge?.log || []).length;
+      return n ? { value: String(n), sub: `of ${RUN_NEED}` } : null; } },
 ];
 
 const statById = id => OVERALL_STATS.find(s => s.id === id);
@@ -3626,6 +3656,7 @@ function DayChallengeCard({ cfg, state, open, onToggle, onLog, onUndo, onClaim }
   const complete = done >= cfg.target;
   // a failed challenge drops off entirely — the loss is recorded in the log
   if (c.failedOn) return null;
+  const notStarted = !!cfg.start && today < cfg.start;
   const idleLeft = Math.max(0, IDLE_FAIL_DAYS - daysBetween(c.lastLogDate || c.startedOn || today, today));
 
   return (
@@ -3634,14 +3665,32 @@ function DayChallengeCard({ cfg, state, open, onToggle, onLog, onUndo, onClaim }
         {cfg.icon} {cfg.title}
         {complete
           ? <span className="obj-updated-badge">Claim!</span>
-          : loggedToday
-            ? <span className="obj-updated-badge">Logged Today</span>
-            : <span className="obj-pending-badge">Log Today</span>}
+          : notStarted
+            ? <span className="obj-pending-badge">Starts {fmtDMY(cfg.start).slice(0, 6)}</span>
+            : loggedToday
+              ? <span className="obj-updated-badge">Logged Today</span>
+              : <span className="obj-pending-badge">Log Today</span>}
       </button>
 
       {open && (
         <div style={{ padding: '4px 0' }}>
-          {!complete && (
+          {cfg.rules && (
+            <div className="dcf-rule">
+              <span className="dcf-rule-k">Rules</span>
+              <span className="dcf-rule-t">
+                {cfg.rules.map((r, i) => <span className="dcf-rule-line" key={i}>{r}</span>)}
+              </span>
+            </div>
+          )}
+          {notStarted && (
+            <div className="dcf-rule">
+              <span className="dcf-rule-k">Starts</span>
+              <span className="dcf-rule-t">
+                <b>{fmtDMY(cfg.start)}</b> — logging opens then, and the weekly-logging rule starts with it.
+              </span>
+            </div>
+          )}
+          {!complete && !notStarted && (
             <div className={`dcf-rule${idleLeft <= 3 ? ' dcf-rule-warn' : ''}`}>
               <span className="dcf-rule-k">Keep it alive</span>
               <span className="dcf-rule-t">
@@ -3686,11 +3735,11 @@ function DayChallengeCard({ cfg, state, open, onToggle, onLog, onUndo, onClaim }
             </button>
           ) : (
             <button
-              style={{ width: '100%', padding: '8px', background: loggedToday ? '#e5e7eb' : '#16a34a', color: loggedToday ? '#6b7280' : '#fff', border: 'none', borderRadius: 6, fontWeight: 800, fontSize: 10, cursor: loggedToday ? 'default' : 'pointer', marginBottom: 6 }}
+              style={{ width: '100%', padding: '8px', background: (loggedToday || notStarted) ? '#e5e7eb' : '#16a34a', color: (loggedToday || notStarted) ? '#6b7280' : '#fff', border: 'none', borderRadius: 6, fontWeight: 800, fontSize: 10, cursor: (loggedToday || notStarted) ? 'default' : 'pointer', marginBottom: 6 }}
               onClick={onLog}
-              disabled={loggedToday}
+              disabled={loggedToday || notStarted}
             >
-              {loggedToday ? '✓ Logged today' : `${cfg.icon} Log today`}
+              {notStarted ? `Starts ${fmtDMY(cfg.start)}` : loggedToday ? '✓ Logged today' : `${cfg.icon} Log today`}
             </button>
           )}
 
@@ -4044,6 +4093,7 @@ export default function PokemonWalker({ onStop }) {
   const [showSingaporePanel, setShowSingaporePanel] = useState(false);
   const [showNovPanel, setShowNovPanel] = useState(false);
   const [showDecPanel, setShowDecPanel] = useState(false);
+  const [showRunPanel, setShowRunPanel] = useState(false);
   const [openQuotaPanel, setOpenQuotaPanel] = useState(null);   // 'sweets' | 'rice' | null
   const [showRameezPanel, setShowRameezPanel] = useState(false);
   const [rameezDraft, setRameezDraft] = useState(null);   // null = form closed
@@ -6148,10 +6198,11 @@ export default function PokemonWalker({ onStop }) {
 
   // ─── 100-day manual-log challenges (Ganji, ACV) ──────────────────────
   const handleLogDayChallenge = (key) => {
-    const { target } = DAY_CHALLENGES[key];
+    const { target, start } = DAY_CHALLENGES[key];
     setAppState(prev => {
       const today = todayString();
       const c = prev[key] || initDayChallenge(key);
+      if (start && today < start) return prev;    // has not begun
       if (c.failedOn) return prev;                // abandoned for a week — it is over
       if (c.lastLogDate === today) return prev;   // already logged today
       if (c.daysDone >= target) return prev;      // target already reached
@@ -6167,6 +6218,69 @@ export default function PokemonWalker({ onStop }) {
       if (!c || c.lastLogDate !== today) return prev;
       const log = (c.log || []).filter(d => d !== today);
       return { ...prev, [key]: { ...c, daysDone: Math.max(0, c.daysDone - 1), lastLogDate: log[0] || null, log } };
+    });
+  };
+
+  // ─── January 5×5K ────────────────────────────────────────────────────
+  const handleLogRun = () => {
+    setAppState(prev => {
+      const today = todayString();
+      if (today < RUN_START || today > RUN_END) return prev;   // outside the window
+      const c = prev.runChallenge || initRunChallenge();
+      if (c.claimedReward || c.penaltyApplied) return prev;
+      if ((c.log || []).includes(today)) return prev;          // already logged today
+      if ((c.log || []).length >= RUN_NEED) return prev;       // quota already filled
+      return { ...prev, runChallenge: { ...c, log: [today, ...(c.log || [])] } };
+    });
+  };
+
+  const handleUndoRun = () => {
+    setAppState(prev => {
+      const today = todayString();
+      const c = prev.runChallenge;
+      if (!c || !(c.log || []).includes(today)) return prev;
+      if (c.claimedReward || c.penaltyApplied) return prev;
+      return { ...prev, runChallenge: { ...c, log: c.log.filter(d => d !== today) } };
+    });
+  };
+
+  const handleClaimRunReward = () => {
+    if (appState.runChallenge?.claimedReward) return;
+    setAppState(prev => {
+      const c = prev.runChallenge || initRunChallenge();
+      if (c.claimedReward || c.penaltyApplied) return prev;
+      if ((c.log || []).length < RUN_NEED) return prev;
+      return {
+        ...prev,
+        // the buddy steps only land if there is a buddy to take them
+        pokemon: prev.pokemon.map(p =>
+          p.uid === prev.buddy ? { ...p, buddySteps: (p.buddySteps || 0) + RUN_BUDDY_STEPS } : p),
+        freeEvolutionCredits: (prev.freeEvolutionCredits || 0) + RUN_FREE_EVOS,
+        runChallenge: { ...c, claimedReward: true },
+        challengeLog: [{ date: todayString(), type: 'runChallenge', tier: 'epic',
+          outcome: `Ran ${RUN_NEED}×5K outside ${RUN_WINDOW_LABEL} — ${freeEvoLabel(RUN_FREE_EVOS)} + ${RUN_BUDDY_STEPS.toLocaleString()} buddy steps. ${FREE_EVO_WHERE}` },
+          ...(prev.challengeLog || [])],
+      };
+    });
+    setDeltaFlash(`${RUN_NEED}×5K done — ${freeEvoLabel(RUN_FREE_EVOS)} + ${RUN_BUDDY_STEPS.toLocaleString()} buddy steps!`);
+    setTimeout(() => setDeltaFlash(null), 6000);
+  };
+
+  const handleApplyRunPenalty = () => {
+    setAppState(prev => {
+      const c = prev.runChallenge || initRunChallenge();
+      if (c.claimedReward || c.penaltyApplied) return prev;
+      const buddy = prev.pokemon.find(p => p.uid === prev.buddy);
+      const lost = buddy?.buddySteps || 0;
+      return {
+        ...prev,
+        // everything the buddy has banked, gone — it keeps its place as buddy
+        pokemon: prev.pokemon.map(p => p.uid === prev.buddy ? { ...p, buddySteps: 0 } : p),
+        runChallenge: { ...c, penaltyApplied: true, lostSteps: lost },
+        challengeLog: [{ date: todayString(), type: 'runChallenge', tier: null,
+          outcome: `Missed ${RUN_NEED}×5K ${RUN_WINDOW_LABEL} — ${buddy ? `${buddy.name} lost all ${lost.toLocaleString()} banked steps` : 'no buddy to lose steps'}` },
+          ...(prev.challengeLog || [])],
+      };
     });
   };
 
@@ -10709,6 +10823,110 @@ export default function PokemonWalker({ onStop }) {
                       );
                     })()}
 
+                    {!(appState.runChallenge?.claimedReward || appState.runChallenge?.penaltyApplied) && (() => {
+                      const today = todayString();
+                      const c = appState.runChallenge || initRunChallenge();
+                      const runs = (c.log || []).length;
+                      const notStarted = today < RUN_START;
+                      const windowOver = today > RUN_END;
+                      const inWindow = !notStarted && !windowOver;
+                      const loggedToday = (c.log || []).includes(today);
+                      const won = runs >= RUN_NEED;
+                      // today still counts as a chance unless it is already logged
+                      const daysLeft = notStarted ? daysBetween(RUN_START, RUN_END) + 1
+                        : inWindow ? daysBetween(today, RUN_END) + (loggedToday ? 0 : 1)
+                        : 0;
+                      const impossible = !won && (RUN_NEED - runs) > daysLeft;
+                      const pct = Math.min(100, (runs / RUN_NEED) * 100);
+                      const buddyPoke = appState.buddy ? appState.pokemon.find(p => p.uid === appState.buddy) : null;
+
+                      return (
+                        <div className="gba-section">
+                          <button className="wc-toggle-btn" onClick={() => setShowRunPanel(p => !p)}>
+                            🏃 5×5K Outside
+                            {won ? <span className="obj-updated-badge">{windowOver ? 'Claim!' : 'Goal Reached!'}</span>
+                              : impossible ? <span className="obj-pending-badge">Penalty Due</span>
+                              : notStarted ? <span className="obj-active-badge">Starts {fmtDMY(RUN_START).slice(0, 6)}</span>
+                              : <span className="obj-active-badge">{runs}/{RUN_NEED}</span>}
+                          </button>
+                          {showRunPanel && (
+                            <div style={{ padding: '4px 0' }}>
+                              <div className="dcf-rule">
+                                <span className="dcf-rule-k">Rules</span>
+                                <span className="dcf-rule-t">
+                                  <span className="dcf-rule-line">Five runs of 5K or more, outside, between {fmtDMY(RUN_START)} and {fmtDMY(RUN_END)}</span>
+                                  <span className="dcf-rule-line">One counts per day — logged by hand</span>
+                                </span>
+                              </div>
+                              <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                                <div style={{ flex: 1, background: '#fef3c7', borderRadius: 6, padding: '6px 8px', border: '1px solid #fcd34d' }}>
+                                  <div style={{ fontSize: 8, color: '#92400e', fontWeight: 700 }}>GOAL</div>
+                                  <div style={{ fontSize: 13, fontWeight: 900, color: '#78350f' }}>{RUN_NEED} runs</div>
+                                  <div style={{ fontSize: 8, color: '#b45309' }}>5K outside</div>
+                                </div>
+                                <div style={{ flex: 1, background: '#f0fdf4', borderRadius: 6, padding: '6px 8px', border: '1px solid #bbf7d0' }}>
+                                  <div style={{ fontSize: 8, color: '#166534', fontWeight: 700 }}>🏆 WIN</div>
+                                  <div style={{ fontSize: 11, fontWeight: 900, color: '#15803d' }}>{RUN_FREE_EVOS} free evos</div>
+                                  <div style={{ fontSize: 8, color: '#6b7280' }}>+ {RUN_BUDDY_STEPS.toLocaleString()} buddy steps</div>
+                                </div>
+                                <div style={{ flex: 1, background: '#fef2f2', borderRadius: 6, padding: '6px 8px', border: '1px solid #fecaca' }}>
+                                  <div style={{ fontSize: 8, color: '#991b1b', fontWeight: 700 }}>💀 LOSE</div>
+                                  <div style={{ fontSize: 11, fontWeight: 900, color: '#b91c1c' }}>Buddy wiped</div>
+                                  <div style={{ fontSize: 8, color: '#6b7280' }}>
+                                    {buddyPoke ? `${buddyPoke.name}: ${(buddyPoke.buddySteps || 0).toLocaleString()}` : 'no buddy set'}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div style={{ marginBottom: 8 }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 8, color: '#6b7280', marginBottom: 3 }}>
+                                  <span>{runs} / {RUN_NEED}</span>
+                                  <span>{inWindow ? `${daysLeft} day${daysLeft === 1 ? '' : 's'} left` : notStarted ? 'not started' : 'window closed'}</span>
+                                </div>
+                                <div style={{ height: 7, background: '#e5e7eb', borderRadius: 4, overflow: 'hidden' }}>
+                                  <div style={{ width: `${pct}%`, height: '100%', background: won ? '#16a34a' : impossible ? '#dc2626' : '#f59e0b', borderRadius: 4, transition: 'width .3s ease' }} />
+                                </div>
+                              </div>
+
+                              {(c.log || []).length > 0 && (
+                                <div className="dcf-rule">
+                                  <span className="dcf-rule-k">Ran on</span>
+                                  <span className="dcf-rule-t">{[...c.log].sort().map(d => fmtDMY(d)).join(' · ')}</span>
+                                </div>
+                              )}
+
+                              {won ? (
+                                <button style={{ width: '100%', padding: '8px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 800, fontSize: 10, cursor: 'pointer' }}
+                                  onClick={handleClaimRunReward}>
+                                  🏆 Claim {RUN_FREE_EVOS} free evolutions + {RUN_BUDDY_STEPS.toLocaleString()} buddy steps
+                                </button>
+                              ) : impossible ? (
+                                <button style={{ width: '100%', padding: '8px', background: '#dc2626', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 800, fontSize: 10, cursor: 'pointer' }}
+                                  onClick={handleApplyRunPenalty}>
+                                  💀 Apply Penalty (buddy loses every banked step)
+                                </button>
+                              ) : (
+                                <button
+                                  style={{ width: '100%', padding: '8px', background: (!inWindow || loggedToday) ? '#e5e7eb' : '#16a34a', color: (!inWindow || loggedToday) ? '#6b7280' : '#fff', border: 'none', borderRadius: 6, fontWeight: 800, fontSize: 10, cursor: (!inWindow || loggedToday) ? 'default' : 'pointer' }}
+                                  onClick={handleLogRun}
+                                  disabled={!inWindow || loggedToday}
+                                >
+                                  {notStarted ? `Starts ${fmtDMY(RUN_START)}` : loggedToday ? '✓ Logged today' : '🏃 Log a 5K run'}
+                                </button>
+                              )}
+
+                              {loggedToday && !won && (
+                                <button style={{ width: '100%', padding: '5px', marginTop: 6, background: 'none', color: '#9ca3af', border: '1px solid #e5e7eb', borderRadius: 5, fontWeight: 700, fontSize: 8, cursor: 'pointer' }}
+                                  onClick={handleUndoRun}>
+                                  Undo today's run
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
                     {!(appState.novChallenge?.claimedReward || appState.novChallenge?.penaltyApplied) && (() => {
                       const today = todayString();
                       const hit = daysMeetingGoal(appState.stepHistory, NOV_MONTH, NOV_STEP_GOAL, today, appState.todaySteps);
@@ -11288,6 +11506,7 @@ export default function PokemonWalker({ onStop }) {
                         singaporeTrip: '✈️ Singapore Trip',
                         novChallenge: '📅 November 20/30 Challenge',
                         decChallenge: '🎄 December Step Spread',
+                        runChallenge: '🏃 5×5K Outside',
                         weightGoal: '⚖️ Reach 95kg',
                         steelMonth: '⚙️ Steel Month',
                         bronzeMonth: '🥉 Bronze Month',
@@ -11302,6 +11521,7 @@ export default function PokemonWalker({ onStop }) {
                         ganji: '🍚 100 Day Ganji',
                         acv: '🍶 100 Day ACV PQR +',
                         twoMeals: '🍛 100 Day 2 Meals',
+                        eatWindow: '⏳ 100 Day Eating Window',
                         water: '💧 Water Intake',
                       };
                       const allLog = appState.challengeLog || [];
