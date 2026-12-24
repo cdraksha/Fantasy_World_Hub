@@ -3291,28 +3291,27 @@ function RewardCardStack({ cards, title, onDone }) {
   );
 }
 
-// ─── First time a species is seen ────────────────────────────────────────
-// Catch, claim, hatch or evolve — anything that puts a dexId in caughtDex for
-// the first time lands here. The Pokémon is already in the PC by now, so this
-// is just the fanfare.
-function DexUnlockPopup({ ids, pokemon, names, onClose }) {
-  const entries = ids.map(id => {
-    // the newest matching entry carries the real sprite and nickname-cased name
-    const owned = [...(pokemon || [])].reverse().find(p => Number(p.dexId) === Number(id));
-    return {
-      id,
-      name: owned?.name || names?.[id] || `#${id}`,
-      sprite: owned?.sprite || pokemonSpriteUrl(id),
-      tone: TIER_TONE[owned?.packTier] || '#cfc8ba',
-    };
-  });
+// ─── Something arrived in the PC ─────────────────────────────────────────
+// Catch, claim, hatch or evolve. Each item says whether its species was new to
+// the Pokédex and whether it is a new entry in the PC — an evolution is the
+// first without being the second.
+function DexUnlockPopup({ items, names, onClose }) {
+  const entries = items.map(it => ({
+    ...it,
+    name: it.name || names?.[it.dexId] || `#${it.dexId}`,
+    sprite: it.sprite || pokemonSpriteUrl(it.dexId),
+    tone: TIER_TONE[it.packTier] || '#cfc8ba',
+  }));
+  const fresh = entries.filter(e => e.isNew);
+  const allFresh = fresh.length === entries.length;
+  const anyStored = entries.some(e => e.stored);
   const one = entries.length === 1;
 
   return (
     <div className="pw-popup-overlay" onClick={onClose}>
       <div className="evo-modal dexnew-modal" onClick={e => e.stopPropagation()}>
         <div className="evo-header">
-          <span className="evo-title">New to the Pokédex</span>
+          <span className="evo-title">{fresh.length ? 'New to the Pokédex' : 'Added to the PC'}</span>
           <span className="evo-count">{entries.length}</span>
           <button className="evo-close" onClick={onClose}>✕</button>
         </div>
@@ -3326,15 +3325,23 @@ function DexUnlockPopup({ ids, pokemon, names, onClose }) {
           ) : (
             <div className="rcs-grid dexnew-grid">
               {entries.map(c => (
-                <div className="rcs-chip" key={c.id} style={{ borderColor: c.tone }}>
+                <div className="rcs-chip" key={c.key} style={{ borderColor: c.tone }}>
                   <img src={c.sprite} alt="" loading="lazy" />
                   <span>{c.name}</span>
+                  {/* worth marking when only some of a haul are new */}
+                  {c.isNew && !allFresh && <i className="dexd-tag dexnew-chip-tag">new</i>}
                 </div>
               ))}
             </div>
           )}
-          <div className="dexnew-line">Added to Pokédex</div>
-          <div className="dexnew-line dexnew-line-sub">Placed in the PC</div>
+          {fresh.length > 0 && (
+            <div className="dexnew-line">
+              {allFresh ? 'Added to Pokédex' : `${fresh.length} added to Pokédex`}
+            </div>
+          )}
+          {anyStored && (
+            <div className={`dexnew-line${fresh.length ? ' dexnew-line-sub' : ''}`}>Stored in PC</div>
+          )}
           <button className="rcs-done" onClick={onClose}>Nice!</button>
         </div>
       </div>
@@ -4369,19 +4376,55 @@ export default function PokemonWalker({ onStop }) {
   // Every path that grants a Pokémon already writes caughtDex, so watching the
   // list is the one place that cannot fall out of step with them.
   const dexSeenRef = useRef(null);
+  const uidSeenRef = useRef(null);
   const dexBackfillRef = useRef(false);
   useEffect(() => {
     if (!appState) return;
     const ids = (appState.caughtDex || []).map(Number);
-    // what was already known at load is not news
-    if (dexSeenRef.current === null) { dexSeenRef.current = new Set(ids); return; }
-    const fresh = ids.filter(id => !dexSeenRef.current.has(id));
-    if (fresh.length === 0) return;
-    fresh.forEach(id => dexSeenRef.current.add(id));
+    const list = appState.pokemon || [];
+    // what was already there at load is not news
+    if (dexSeenRef.current === null) {
+      dexSeenRef.current = new Set(ids);
+      uidSeenRef.current = new Set(list.map(p => p.uid));
+      return;
+    }
+    const freshDex = ids.filter(id => !dexSeenRef.current.has(id));
+    const freshEntries = list.filter(p => !uidSeenRef.current.has(p.uid));
+    freshDex.forEach(id => dexSeenRef.current.add(id));
+    freshEntries.forEach(p => uidSeenRef.current.add(p.uid));
     // the backfill below re-adds Pokémon from years of history: absorb, don't celebrate
     if (dexBackfillRef.current) { dexBackfillRef.current = false; return; }
-    setDexUnlocks(q => [...q, ...fresh.filter(id => !q.includes(id))]);
-  }, [appState?.caughtDex]);
+    if (freshDex.length === 0 && freshEntries.length === 0) return;
+
+    const seen = new Set();
+    const items = freshEntries.map(p => {
+      seen.add(Number(p.dexId));
+      return {
+        key: p.uid,
+        dexId: Number(p.dexId),
+        name: p.name,
+        sprite: p.sprite,
+        packTier: p.packTier,
+        isNew: freshDex.includes(Number(p.dexId)),
+        stored: true,
+      };
+    });
+    // an evolution rewrites a Pokémon in place: new to the Pokédex, but it was
+    // already in the PC, so it gets the first line and not the second
+    freshDex.filter(id => !seen.has(id)).forEach(id => {
+      const owned = list.find(p => Number(p.dexId) === id);
+      items.push({
+        key: `dex-${id}`,
+        dexId: id,
+        name: owned?.name,
+        sprite: owned?.sprite,
+        packTier: owned?.packTier,
+        isNew: true,
+        stored: false,
+      });
+    });
+    setDexUnlocks(q => [...q, ...items.filter(it => !q.some(x => x.key === it.key))]);
+  }, [appState?.caughtDex, appState?.pokemon]);
 
   // ─── Backfill caughtDex from the evolution log ──────────────────────
   // Evolutions before the caughtDex fix only recorded the evolved form, so the
@@ -4672,6 +4715,16 @@ export default function PokemonWalker({ onStop }) {
     });
     setStepInput('');
   };
+
+  // The prompt sits on the same screen as the pack buttons, so the balance
+  // under it can fall while it is open. Follow it down rather than leaving a
+  // number that can no longer be deposited.
+  useEffect(() => {
+    if (pendingDeposit === null) return;
+    const max = appState?.spendableSteps || 0;
+    if (max <= 0) { setPendingDeposit(null); return; }
+    if ((parseInt(pendingDeposit, 10) || 0) > max) setPendingDeposit(String(max));
+  }, [appState?.spendableSteps]);
 
   // deposit a specific amount of spendable steps, not the whole balance
   const handleDepositAmount = (amount) => {
@@ -7045,8 +7098,7 @@ export default function PokemonWalker({ onStop }) {
       {/* waits its turn behind a reward reveal, which is already on screen */}
       {dexUnlocks.length > 0 && !badgeReveal && (
         <DexUnlockPopup
-          ids={dexUnlocks}
-          pokemon={appState.pokemon}
+          items={dexUnlocks}
           names={dexNames}
           onClose={() => setDexUnlocks([])}
         />

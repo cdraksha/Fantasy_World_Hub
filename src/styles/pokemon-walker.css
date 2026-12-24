@@ -7358,3 +7358,4 @@
 
 /* the log's filter bar, inside a popup that has no padding of its own */
 .pcsort { margin: 0; padding: 8px 10px 2px; flex-shrink: 0; }
+.dexnew-chip-tag { margin-top: 1px; font-size: 6px; }
