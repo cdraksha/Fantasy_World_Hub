@@ -573,7 +573,7 @@ const DAY_CHALLENGES = {
   eatWindow: {
     icon: '⏳', title: '100 Day Eating Window', subtitle: 'fast 8–1 · light dinner by 8',
     target: 100, seedDays: 0,
-    start: '2026-12-25',
+    start: '2027-01-01',
     rules: ['Strictly no food between 8:00 AM and 1:00 PM', 'Extremely light dinner, finished before 8:00 PM'],
   },
 };
@@ -1768,11 +1768,18 @@ function loadState() {
     const idleSince = d => (d && d > saved.idleRuleFrom ? d : saved.idleRuleFrom);
 
     Object.keys(DAY_CHALLENGES).forEach(k => {
-      const c = saved[k];
+      let c = saved[k];
       if (!c || c.failedOn || c.claimedReward) return;
       if ((c.daysDone || 0) >= DAY_CHALLENGES[k].target) return;   // finished, waiting to be claimed
-      if (DAY_CHALLENGES[k].start && today < DAY_CHALLENGES[k].start) return;  // has not begun
-      if (!c.startedOn) { saved[k] = { ...c, startedOn: DAY_CHALLENGES[k].start || today }; return; }
+      const cfgStart = DAY_CHALLENGES[k].start;
+      if (cfgStart && today < cfgStart) return;                    // has not begun
+      // a start date that moves after a save was written must not leave the
+      // idle clock running from the date it used to have
+      if (!c.startedOn || (cfgStart && c.startedOn < cfgStart)) {
+        c = { ...c, startedOn: cfgStart || today };
+        saved[k] = c;
+        if (!cfgStart) return;      // stamped today — nothing to measure yet
+      }
       const last = idleSince(c.lastLogDate || c.startedOn);
       if (daysBetween(last, today) > IDLE_FAIL_DAYS) {
         const { pokemon, released } = releaseCommons(saved, IDLE_FAIL_PENALTY);
