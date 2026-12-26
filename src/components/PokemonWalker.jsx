@@ -2868,15 +2868,21 @@ function monthBadgeStatus(state, month, cfg, todayDate) {
 
   const bigOk = !cfg.big || big >= cfg.big;
   const bodyOk = cfg.everyDay ? (!miss && clear === total) : clear >= (cfg.need || total);
+  // Days that could still be a 15K day. Today counts as one unless it has
+  // already cleared 15K, in which case it is in `big` already.
+  const todayBig = inProgress && (byDay[todayDate] || 0) >= BIG_DAY;
+  const bigChances = inProgress ? (total - upTo) + (todayBig ? 0 : 1) : 0;
+  // the shiny grades ride on an extra count of 15K days — once there are not
+  // enough days left to reach it, the badge is gone for the month
+  const bigAlive = bigOk || bigChances >= (cfg.big || 0) - big;
   return {
-    month, total, clear, big, miss, lowest, inProgress,
+    month, total, clear, big, miss, lowest, inProgress, bigChances,
     goal: cfg.everyDay ? total : cfg.need,
     bigOk, bodyOk,
     // a count badge lands the moment the count is reached; an every-day one
     // cannot be judged until the month is walked out
     done: (cfg.everyDay ? !inProgress : true) && bodyOk && bigOk,
-    // only an every-day badge can be killed outright
-    alive: cfg.everyDay ? !miss : true,
+    alive: (cfg.everyDay ? !miss : true) && bigAlive,
   };
 }
 
@@ -8726,8 +8732,10 @@ export default function PokemonWalker({ onStop }) {
                                     {cfg.big ? (
                                       <div className="mb-box">
                                         <span className="mb-k">15K days</span>
-                                        <span className={`mb-v${st.bigOk ? '' : ''}`}>{st.big}<i>/{cfg.big}</i></span>
-                                        <span className="mb-s">{st.bigOk ? 'met' : `${cfg.big - st.big} to go`}</span>
+                                        <span className={`mb-v${st.alive ? '' : ' mb-v-dead'}`}>{st.big}<i>/{cfg.big}</i></span>
+                                        <span className="mb-s">
+                                          {st.bigOk ? 'met' : !st.alive ? 'out of reach' : `${cfg.big - st.big} to go`}
+                                        </span>
                                       </div>
                                     ) : (
                                       <div className="mb-box">
@@ -8749,7 +8757,11 @@ export default function PokemonWalker({ onStop }) {
                                   </div>
                                   <div className="mb-stat">
                                     {!st.alive
-                                      ? <span className="mb-dead">Broke on {fmtDMY(st.miss.date)} — {fmtFull(st.miss.steps)} steps</span>
+                                      ? st.miss
+                                        ? <span className="mb-dead">Broke on {fmtDMY(st.miss.date)} — {fmtFull(st.miss.steps)} steps</span>
+                                        : <span className="mb-dead">
+                                            {st.big} of {cfg.big} 15K days with {st.bigChances} day{st.bigChances === 1 ? '' : 's'} left — out of reach
+                                          </span>
                                       : cfg.everyDay
                                       ? (st.lowest
                                           ? <>Lowest so far <b>{fmtFull(st.lowest.steps)}</b> on {fmtDMY(st.lowest.date)}</>
