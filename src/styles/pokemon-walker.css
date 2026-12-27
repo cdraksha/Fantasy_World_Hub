@@ -6429,6 +6429,15 @@
   border-radius: 3px;
   padding: 1px 3px;
 }
+/* the month in progress: a mark beside the number, not a badge */
+.tt-star {
+  background: none;
+  color: #b45309;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0;
+  cursor: help;
+}
 .tt-date { margin-left: auto; font-size: 8.5px; color: #8b8578; white-space: nowrap; }
 /* ── Vault: free rungs vs priced exchange ── */
 .vt-tabs { display: flex; gap: 5px; margin: 8px 0 6px; }

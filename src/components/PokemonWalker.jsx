@@ -2418,11 +2418,24 @@ const OVERALL_STATS = [
   { id: 'worstWeek', group: 'Steps', label: 'Lowest Week', get: c => {
       const w = bestWindow(c.steps, 7, false);
       return w && { value: fmtNum(w.sum), sub: `${shortDate(w.start)} – ${shortDate(w.end)}` }; } },
-  { id: 'bestMonth', group: 'Steps', label: 'Best Month', get: c => {
+  { id: 'bestMonth', group: 'Steps', label: 'Best Month',
+    get: c => {
       const ms = Object.keys(c.byMonth);
       if (!ms.length) return null;
       const m = ms.reduce((a, b) => (c.byMonth[b] > c.byMonth[a] ? b : a));
-      return { value: fmtNum(c.byMonth[m]), sub: monthLabel(m) }; } },
+      return { value: fmtNum(c.byMonth[m]), sub: monthLabel(m) }; },
+    topTitle: 'Top 5 Months',
+    top: c => Object.keys(c.byMonth).sort((a, b) => c.byMonth[b] - c.byMonth[a]).slice(0, 5)
+      .map(m => ({
+        date: m,
+        label: monthLabel(m),
+        value: fmtFull(c.byMonth[m]),
+        // the month in progress has days left to add, so its place is not final
+        note: m === c.today.slice(0, 7) ? '*' : '',
+        noteTitle: m === c.today.slice(0, 7) ? 'Current month — still running' : '',
+        // a bare mark, not the green pill the 10K badge uses
+        noteClass: 'tt-star',
+      })) },
   { id: 'worstMonth', group: 'Steps', label: 'Lowest Month', get: c => {
       // the month in progress is always lowest, so it does not compete
       const ms = Object.keys(c.byMonth).filter(m => m !== c.today.slice(0, 7));
@@ -7099,8 +7112,12 @@ export default function PokemonWalker({ onStop }) {
                     <div className={`tt-row${i === 0 ? ' tt-row-first' : ''}`} key={r.date}>
                       <span className="tt-rank">{i + 1}</span>
                       <span className="tt-val">{r.value}</span>
-                      {r.note && <span className="tt-note">{r.note}</span>}
-                      <span className="tt-date">{fmtDMY(r.date)}</span>
+                      {r.note && (
+                        <span className={`tt-note${r.noteClass ? ` ${r.noteClass}` : ''}`} title={r.noteTitle || undefined}>
+                          {r.note}
+                        </span>
+                      )}
+                      <span className="tt-date">{r.label || fmtDMY(r.date)}</span>
                     </div>
                   ))}
                 </div>
