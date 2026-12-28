@@ -7225,6 +7225,13 @@ export default function PokemonWalker({ onStop }) {
                         <span className="pkdex-sprite">{p.sprite && <img src={p.sprite} alt="" loading="lazy" />}</span>
                         <span className="pkdex-name pc-name">
                           {p.name}
+                          {meta && (
+                            // the left edge already carries the tier as a colour, but
+                            // a mixed list needs it named
+                            <i className="dexd-tag dexd-tag-tier" style={{ color: meta.color, background: meta.bg }}>
+                              {meta.label}
+                            </i>
+                          )}
                           {p.timesEvolved > 0 && <i className="dexd-tag">evolved</i>}
                           {p.uid === appState.buddy && <i className="dexd-tag dexd-tag-buddy">buddy</i>}
                         </span>
