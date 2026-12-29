@@ -653,6 +653,54 @@ const MONTHLY_STEP_TIERS = [
   { pct: 0,  label: 'Hit it',  buddySteps: 5000,   packs: { common: 1                       } },
 ];
 
+// Steps so far this month, counting today, which is not archived until the
+// next load.
+function monthlyActual(state, month) {
+  const hist = (state.stepHistory || []).filter(e => e.date.startsWith(month)).reduce((sum, e) => sum + e.steps, 0);
+  return hist + (month === todayString().slice(0, 7) ? (state.todaySteps || 0) : 0);
+}
+const monthlyPctOver = (actual, target) =>
+  target > 0 && actual >= target ? Math.round(((actual - target) / target) * 100) : null;
+
+// The rung reached. The steps decide the rung; a 2-month streak moves the pay
+// up one without moving the step counts.
+function monthlyTierFor(pctOver, streak) {
+  if (pctOver === null) return null;
+  const found = MONTHLY_STEP_TIERS.findIndex(t => pctOver >= t.pct);
+  const i = found === -1 ? MONTHLY_STEP_TIERS.length - 1 : found;
+  return MONTHLY_STEP_TIERS[(streak || 0) >= 2 && i > 0 ? i - 1 : i];
+}
+// Is there anything to collect right now — a month that ended owing, or a rung
+// reached in the month in progress.
+function monthlyClaimable(state) {
+  const mc = state?.monthlyChallenge;
+  if (!mc) return false;
+  if (mc.pendingClaim) return true;
+  const tier = monthlyTierFor(monthlyPctOver(monthlyActual(state, mc.month), mc.target), mc.streak || 0);
+  return monthlyBeats(tier, mc.claimedPct ?? null);
+}
+const monthlyTierByPct = pct =>
+  (pct === null || pct === undefined) ? null : MONTHLY_STEP_TIERS.find(t => t.pct === pct) || null;
+
+// A rung further up the list beats one lower down.
+function monthlyBeats(tier, claimedPct) {
+  const paid = monthlyTierByPct(claimedPct);
+  return !!tier && (!paid || MONTHLY_STEP_TIERS.indexOf(tier) < MONTHLY_STEP_TIERS.indexOf(paid));
+}
+
+// Claiming the moment a rung is reached pays only the difference, so climbing
+// higher later tops up instead of paying twice.
+function monthlyOwed(tier, claimedPct) {
+  const paid = monthlyTierByPct(claimedPct);
+  if (!paid) return { buddySteps: tier.buddySteps, packs: { ...tier.packs } };
+  const packs = {};
+  Object.entries(tier.packs).forEach(([t, count]) => {
+    const left = count - (paid.packs[t] || 0);
+    if (left > 0) packs[t] = left;
+  });
+  return { buddySteps: Math.max(0, tier.buddySteps - paid.buddySteps), packs };
+}
+
 const TREADMILL_TIERS = [
   { mins: 5,  buddySteps: 500,  packs: {} },
   { mins: 10, buddySteps: 2000, packs: {} },
@@ -1722,14 +1770,21 @@ function loadState() {
           const pctOver = won ? Math.round(((actual - mc.target) / mc.target) * 100) : null;
           const newStreak = won ? (mc.streak || 0) + 1 : 0;
           const increment = Math.max(5000, Math.round(actual * 0.05));
+          // whatever was claimed mid-month is already paid; only a rung climbed
+          // after the last claim is still owed
+          const finalTier = monthlyTierFor(pctOver, mc.streak || 0);
+          const owesMore = won && monthlyBeats(finalTier, mc.claimedPct ?? null);
           saved.monthlyChallenge = {
             month: todayMonth,
             target: actual + increment,
             baseMonth: mc.month,
             baseSteps: actual,
             streak: newStreak,
-            pendingClaim: won ? { month: mc.month, actual, target: mc.target, pctOver, streak: mc.streak || 0 } : null,
-            history: [...(mc.history || []), { month: mc.month, target: mc.target, actual, won, pctOver }],
+            pendingClaim: owesMore
+              ? { month: mc.month, actual, target: mc.target, pctOver, streak: mc.streak || 0, claimedPct: mc.claimedPct ?? null }
+              : null,
+            claimedPct: null,          // the new month starts unpaid
+            history: [...(mc.history || []), { month: mc.month, target: mc.target, actual, won, pctOver, claimedPct: mc.claimedPct ?? null }],
           };
         }
       }
@@ -6586,28 +6641,44 @@ export default function PokemonWalker({ onStop }) {
   };
 
   const handleClaimMonthlyChallenge = () => {
+    let flash = null;
     setAppState(prev => {
       const mc = prev.monthlyChallenge;
-      if (!mc?.pendingClaim) return prev;
-      const { pctOver, streak } = mc.pendingClaim;
-      const baseTier = [...MONTHLY_STEP_TIERS].find(t => pctOver >= t.pct) || MONTHLY_STEP_TIERS.at(-1);
-      const baseIdx = MONTHLY_STEP_TIERS.indexOf(baseTier);
-      const tier = streak >= 2 && baseIdx > 0 ? MONTHLY_STEP_TIERS[baseIdx - 1] : baseTier;
-      const applyPack = (s, t, count) => ({ ...s, packInventory: { ...s.packInventory, [t]: (s.packInventory[t] || 0) + count } });
+      if (!mc) return prev;
+      // a month that ended owing something takes priority; otherwise it is the
+      // month in progress, claimable the moment a rung is reached
+      const pc = mc.pendingClaim;
+      const live = !pc;
+      const month = live ? mc.month : pc.month;
+      const pctOver = live ? monthlyPctOver(monthlyActual(prev, mc.month), mc.target) : pc.pctOver;
+      const streak = live ? (mc.streak || 0) : pc.streak;
+      const claimedPct = live ? (mc.claimedPct ?? null) : (pc.claimedPct ?? null);
+
+      const tier = monthlyTierFor(pctOver, streak);
+      if (!monthlyBeats(tier, claimedPct)) return prev;    // nothing new to pay
+      const owed = monthlyOwed(tier, claimedPct);
+
       let next = { ...prev };
-      if (tier.buddySteps > 0 && prev.buddy) {
-        next = { ...next, pokemon: next.pokemon.map(p => p.uid === prev.buddy ? { ...p, buddySteps: (p.buddySteps || 0) + tier.buddySteps } : p) };
+      if (owed.buddySteps > 0 && prev.buddy) {
+        next = { ...next, pokemon: next.pokemon.map(p => p.uid === prev.buddy ? { ...p, buddySteps: (p.buddySteps || 0) + owed.buddySteps } : p) };
       }
-      for (const [t, count] of Object.entries(tier.packs)) next = applyPack(next, t, count);
-      const label = Object.entries(tier.packs).map(([t, c]) => `${c}× ${t}`).join(' + ');
+      for (const [t, count] of Object.entries(owed.packs)) {
+        next = { ...next, packInventory: { ...next.packInventory, [t]: (next.packInventory[t] || 0) + count } };
+      }
+      const packLabel = Object.entries(owed.packs).map(([t, c]) => `${c}× ${t}`).join(' + ') || 'no packs';
+      const topUp = monthlyTierByPct(claimedPct);
+      flash = `${tier.label} claimed — ${owed.buddySteps.toLocaleString()} buddy steps + ${packLabel}`;
       return {
         ...next,
-        monthlyChallenge: { ...mc, pendingClaim: null },
-        challengeLog: [{ date: todayString(), type: 'monthly', tier: null, outcome: `Monthly Steps — ${mc.pendingClaim.month} — ${pctOver}% over target · ${tier.buddySteps.toLocaleString()} buddy steps + ${label}` }, ...(prev.challengeLog || [])],
+        monthlyChallenge: live
+          ? { ...mc, claimedPct: tier.pct }
+          : { ...mc, pendingClaim: null },
+        challengeLog: [{ date: todayString(), type: 'monthly', tier: null,
+          outcome: `Monthly Steps — ${month} — ${pctOver}% over target · ${tier.label}${topUp ? ` (up from ${topUp.label}, difference only)` : ''} · ${owed.buddySteps.toLocaleString()} buddy steps + ${packLabel}` },
+          ...(prev.challengeLog || [])],
       };
     });
-    setDeltaFlash('Monthly Steps reward claimed!');
-    setTimeout(() => setDeltaFlash(null), 3000);
+    if (flash) { setDeltaFlash(flash); setTimeout(() => setDeltaFlash(null), 4000); }
   };
 
   const handleClaimIncline = (tier) => {
@@ -8227,7 +8298,7 @@ export default function PokemonWalker({ onStop }) {
                     <div className="gba-section">
                       <button className="timing-toggle-btn" onClick={() => setShowMonthlyPanel(p => !p)}>
                         Monthly Steps Challenge
-                        {appState.monthlyChallenge?.pendingClaim && <span className="obj-active-badge">Claim!</span>}
+                        {monthlyClaimable(appState) && <span className="obj-active-badge">Claim!</span>}
                       </button>
                       {showMonthlyPanel && (() => {
                         const mc = appState.monthlyChallenge;
@@ -8239,6 +8310,10 @@ export default function PokemonWalker({ onStop }) {
                         const barPct = mc.target > 0 ? Math.min(1, currentSteps / mc.target) : 0;
                         const overPct = currentSteps >= mc.target ? Math.round(((currentSteps - mc.target) / mc.target) * 100) : null;
                         const streakBonus = (mc.streak || 0) >= 2;
+                        const claimedTier = monthlyTierByPct(mc.claimedPct ?? null);
+                        const liveTier = monthlyTierFor(overPct, mc.streak || 0);
+                        const livePayable = !mc.pendingClaim && monthlyBeats(liveTier, mc.claimedPct ?? null);
+                        const liveOwed = livePayable ? monthlyOwed(liveTier, mc.claimedPct ?? null) : null;
                         const activeTierIdx = overPct !== null ? MONTHLY_STEP_TIERS.findIndex(t => overPct >= t.pct) : -1;
                         const effectiveIdx = streakBonus && activeTierIdx > 0 ? activeTierIdx - 1 : activeTierIdx;
                         const packLabel = packs => Object.entries(packs).map(([t, c]) => `${c}× ${t}`).join(' + ') || '—';
@@ -8277,6 +8352,28 @@ export default function PokemonWalker({ onStop }) {
                                 <div style={{ fontSize: 8, color: '#86efac' }}>{mc.pendingClaim.actual.toLocaleString()} steps · target was {mc.pendingClaim.target.toLocaleString()}</div>
                                 {streakBonus && <div style={{ fontSize: 8, color: '#fbbf24', fontWeight: 700 }}>{mc.streak}-month streak — reward bumped up one tier!</div>}
                                 <button className="fast-claim-btn" style={{ marginTop: 4 }} onClick={handleClaimMonthlyChallenge}>Claim Reward</button>
+                              </div>
+                            )}
+
+                            {/* claimable the moment a rung is reached — climbing higher later tops up */}
+                            {livePayable && (
+                              <div style={{ background: '#166534', borderRadius: 6, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                <div style={{ fontSize: 9, color: '#bbf7d0', fontWeight: 700 }}>
+                                  {liveTier.label} reached — {overPct}% over target
+                                </div>
+                                <div style={{ fontSize: 8, color: '#86efac' }}>
+                                  {liveOwed.buddySteps.toLocaleString()} buddy steps + {packLabel(liveOwed.packs)}
+                                  {claimedTier && <> · difference over {claimedTier.label}</>}
+                                </div>
+                                {streakBonus && <div style={{ fontSize: 8, color: '#fbbf24', fontWeight: 700 }}>{mc.streak}-month streak — reward bumped up one tier!</div>}
+                                <button className="fast-claim-btn" style={{ marginTop: 4 }} onClick={handleClaimMonthlyChallenge}>
+                                  Claim {liveTier.label}
+                                </button>
+                              </div>
+                            )}
+                            {!livePayable && !mc.pendingClaim && claimedTier && (
+                              <div style={{ fontSize: 8, color: '#86efac', textAlign: 'center' }}>
+                                {claimedTier.label} claimed for {monthLabel(mc.month)} — reach the next tier to top up.
                               </div>
                             )}
                             <div style={{ fontSize: 9, color: '#9ca3af', textAlign: 'center' }}>
@@ -8346,6 +8443,7 @@ export default function PokemonWalker({ onStop }) {
                               {MONTHLY_STEP_TIERS.map((tier, idx) => {
                                 const tierSteps = tierStepsFor(tier);
                                 const isActive = idx === effectiveIdx && overPct !== null;
+                                const isClaimed = claimedTier && idx >= MONTHLY_STEP_TIERS.indexOf(claimedTier);
                                 const isPast = effectiveIdx !== -1 && idx > effectiveIdx && overPct !== null;
                                 const isNext = idx === nextIdx;
                                 const stepsLeft = tierSteps - currentSteps;
@@ -8362,13 +8460,14 @@ export default function PokemonWalker({ onStop }) {
                                     <span style={{ fontSize: 7, color: isActive ? '#86efac' : '#6b7280', flex: 1 }}>
                                       +{(tier.buddySteps / 1000).toFixed(0)}k buddy · {packLabel(tier.packs)}
                                     </span>
+                                    {isClaimed && <span style={{ fontSize: 7, color: '#86efac', fontWeight: 700 }}>✓</span>}
                                     {isActive && <span style={{ fontSize: 7, color: '#4ade80', fontWeight: 700 }}>YOU</span>}
                                     {isNext && stepsLeft > 0 && <span style={{ fontSize: 7, color: '#60a5fa' }}>{stepsLeft.toLocaleString()} away</span>}
                                   </div>
                                 );
                               })}
                             </div>
-                            <div style={{ fontSize: 7, color: '#6b7280', textAlign: 'center', marginTop: 2 }}>Auto-tracked · next month target = this month actual + 5%{streakBonus ? ' · streak bonus active' : ''}</div>
+                            <div style={{ fontSize: 7, color: '#6b7280', textAlign: 'center', marginTop: 2 }}>Claim as soon as a tier is reached — climbing higher pays the difference · next month target = this month actual + 5%{streakBonus ? ' · streak bonus active' : ''}</div>
                           </div>
                         );
                       })()}
