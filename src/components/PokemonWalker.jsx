@@ -394,7 +394,9 @@ const RAMEEZ_FIELDS = [
 const EEVEELUTION_DEX_IDS = [134, 135, 136, 196, 197, 470, 471, 700];
 
 function initRameez() {
-  return { log: {}, rewardClaimed: false };
+  // discontinued hides the card; the log and the reward state stay untouched,
+  // so resuming puts back exactly what was there
+  return { log: {}, rewardClaimed: false, discontinued: false };
 }
 
 const rameezEndDate = () => addDays(RAMEEZ_START, RAMEEZ_DAYS - 1);
@@ -1563,6 +1565,12 @@ function loadState() {
     if (saved.buddyFrozenUntil === undefined) saved.buddyFrozenUntil = null;
     Object.keys(QUOTA_CHALLENGES).forEach(k => { if (!saved[k]) saved[k] = initQuotaChallenge(); });
     if (!saved.rameez) saved.rameez = initRameez();
+    // Retired on 2026-12-29. One-time, so a later Resume is not undone on the
+    // next load.
+    if (!saved.rameezRetired) {
+      saved.rameez = { ...saved.rameez, discontinued: true };
+      saved.rameezRetired = true;
+    }
     if (saved.rameez.rewardClaimed === undefined) saved.rameez = { ...saved.rameez, rewardClaimed: false };
     if (!saved.ganji) saved.ganji = initDayChallenge('ganji');
     if (!saved.acv) saved.acv = initDayChallenge('acv');
@@ -5923,6 +5931,24 @@ export default function PokemonWalker({ onStop }) {
     } finally { claimingRewardRef.current.delete('rameez'); }
   };
 
+  const handleResumeRameez = () => {
+    setAppState(prev => ({
+      ...prev,
+      rameez: { ...(prev.rameez || initRameez()), discontinued: false },
+    }));
+    setShowRameezPanel(true);
+    setDeltaFlash('Rameez Sir 100 Day Fitness resumed');
+    setTimeout(() => setDeltaFlash(null), 3000);
+  };
+
+  const handleDiscontinueRameez = () => {
+    setAppState(prev => ({
+      ...prev,
+      rameez: { ...(prev.rameez || initRameez()), discontinued: true },
+    }));
+    setShowRameezPanel(false);
+  };
+
   const handleSaveRameezDay = (date, draft) => {
     setAppState(prev => {
       const r = prev.rameez || initRameez();
@@ -9903,11 +9929,14 @@ export default function PokemonWalker({ onStop }) {
                     })()}
 
                     {/* ── Short Term Challenges ── */}
-                    {/* ── Accountability — tracking programmes, never hidden ── */}
-                    <div className="obj-category-label" style={{ marginTop: 10 }}>Accountability</div>
+                    {/* ── Accountability — hidden only while discontinued, never deleted ── */}
+                    {!appState.rameez?.discontinued && (
+                      <div className="obj-category-label" style={{ marginTop: 10 }}>Accountability</div>
+                    )}
 
                     {(() => {
                       const r = appState.rameez || initRameez();
+                      if (r.discontinued) return null;      // resumable from the challenges log
                       const today = todayString();
                       const endDate = rameezEndDate();
                       const notStarted = today < RAMEEZ_START;
@@ -10193,6 +10222,10 @@ export default function PokemonWalker({ onStop }) {
                                     </div>
                                   )}
 
+                              {/* the way back out, so Resume is not a one-way door */}
+                              <button className="rz-stop" onClick={handleDiscontinueRameez}>
+                                Discontinue this challenge
+                              </button>
                             </div>
                           )}
                         </div>
@@ -11680,11 +11713,31 @@ export default function PokemonWalker({ onStop }) {
                             Challenges · {challengeEntries.length}
                             <span className="log-section-chevron">{showLogChallengesDropdown ? '▲' : '▼'}</span>
                           </button>
-                          {showLogChallengesDropdown && (
-                            challengeEntries.length === 0
-                              ? <div className="sh-empty">No challenges completed yet.</div>
-                              : <div className="clog-list">{challengeEntries.map(renderRow)}</div>
-                          )}
+                          {showLogChallengesDropdown && (() => {
+                            // derived, not logged: the card's own state says whether it is
+                            // running, so this can never drift from the panel above
+                            const rz = appState.rameez || {};
+                            const rzDays = Object.keys(rz.log || {}).length;
+                            return (
+                              <>
+                                {rz.discontinued && (
+                                  <div className="clog-row" style={{ marginBottom: 6 }}>
+                                    <div className="clog-head">
+                                      <span className="clog-type">🧭 Rameez Sir · 100 Day Fitness</span>
+                                      <span className="clog-tier" style={{ color: '#9ca3af' }}>discontinued</span>
+                                    </div>
+                                    <div className="clog-outcome" style={{ color: '#6b7280' }}>
+                                      {rzDays} day{rzDays === 1 ? '' : 's'} logged — nothing deleted, the record is kept.
+                                    </div>
+                                    <button className="evo-open" onClick={handleResumeRameez}>Resume</button>
+                                  </div>
+                                )}
+                                {challengeEntries.length === 0 && !rz.discontinued
+                                  ? <div className="sh-empty">No challenges completed yet.</div>
+                                  : <div className="clog-list">{challengeEntries.map(renderRow)}</div>}
+                              </>
+                            );
+                          })()}
                           <button className="log-section-toggle" style={{ marginTop: 6 }} onClick={() => setShowLogMilestonesDropdown(p => !p)}>
                             Milestones · {milestoneEntries.length}
                             <span className="log-section-chevron">{showLogMilestonesDropdown ? '▲' : '▼'}</span>

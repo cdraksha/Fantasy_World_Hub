@@ -7372,3 +7372,18 @@
 .dexnew-chip-tag { margin-top: 1px; font-size: 6px; }
 /* a challenge with more than one rule gets one line each */
 .dcf-rule-line { display: block; }
+/* retiring a tracking programme — quiet, since it is rarely wanted */
+.rz-stop {
+  width: 100%;
+  margin-top: 8px;
+  background: none;
+  border: 1px solid #e4dfd4;
+  border-radius: 6px;
+  padding: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  font-weight: 700;
+  color: #a39c8d;
+  cursor: pointer;
+}
+.rz-stop:hover { border-color: #e5b4b4; color: #b91c1c; }
