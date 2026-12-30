@@ -974,6 +974,116 @@ const POOLS = {
 // legendaries so the Exchange reads as one ascending list. Tier is set by base
 // stat total, with the break at the natural 330/350 gap in the data.
 // Every dexId here was resolved against PokeAPI, not transcribed.
+// ─── Split Evolutions ─────────────────────────────────────────────────────
+// The 19 Pokémon that can become more than one species. Owning one is the
+// only way a row appears; the vault pays for picking which way it goes.
+// Priced 50K–100K evenly, ordered by the best evolution each can reach.
+const SPLIT_EVOLUTIONS = [
+  { dexId: 265, name: "Wurmple", region: "Hoenn", steps: 50000,
+    into: [
+      { dexId: 266, name: "Silcoon" },
+      { dexId: 268, name: "Cascoon" },
+    ] },
+  { dexId: 412, name: "Burmy", region: "Sinnoh", steps: 52778,
+    into: [
+      { dexId: 413, name: "Wormadam" },
+      { dexId: 414, name: "Mothim" },
+    ] },
+  { dexId: 194, name: "Wooper", region: "Johto", steps: 55556,
+    into: [
+      { dexId: 195, name: "Quagsire" },
+      { dexId: 980, name: "Clodsire" },
+    ] },
+  { dexId: 52, name: "Meowth", region: "Kanto", steps: 58333,
+    into: [
+      { dexId: 53, name: "Persian" },
+      { dexId: 863, name: "Perrserker" },
+    ] },
+  { dexId: 236, name: "Tyrogue", region: "Johto", steps: 61111,
+    into: [
+      { dexId: 106, name: "Hitmonlee" },
+      { dexId: 107, name: "Hitmonchan" },
+      { dexId: 237, name: "Hitmontop" },
+    ] },
+  { dexId: 290, name: "Nincada", region: "Hoenn", steps: 63889,
+    into: [
+      { dexId: 292, name: "Shedinja" },
+      { dexId: 291, name: "Ninjask" },
+    ] },
+  { dexId: 361, name: "Snorunt", region: "Hoenn", steps: 66667,
+    into: [
+      { dexId: 362, name: "Glalie" },
+      { dexId: 478, name: "Froslass" },
+    ] },
+  { dexId: 562, name: "Yamask", region: "Unova", steps: 69444,
+    into: [
+      { dexId: 563, name: "Cofagrigus" },
+      { dexId: 867, name: "Runerigus" },
+    ] },
+  { dexId: 366, name: "Clamperl", region: "Hoenn", steps: 72222,
+    into: [
+      { dexId: 367, name: "Huntail" },
+      { dexId: 368, name: "Gorebyss" },
+    ] },
+  { dexId: 840, name: "Applin", region: "Galar", steps: 75000,
+    into: [
+      { dexId: 841, name: "Flapple" },
+      { dexId: 842, name: "Appletun" },
+      { dexId: 1011, name: "Dipplin" },
+    ] },
+  { dexId: 44, name: "Gloom", region: "Kanto", steps: 77778,
+    into: [
+      { dexId: 45, name: "Vileplume" },
+      { dexId: 182, name: "Bellossom" },
+    ] },
+  { dexId: 79, name: "Slowpoke", region: "Kanto", steps: 80556,
+    into: [
+      { dexId: 80, name: "Slowbro" },
+      { dexId: 199, name: "Slowking" },
+    ] },
+  { dexId: 123, name: "Scyther", region: "Kanto", steps: 83333,
+    into: [
+      { dexId: 212, name: "Scizor" },
+      { dexId: 900, name: "Kleavor" },
+    ] },
+  { dexId: 61, name: "Poliwhirl", region: "Kanto", steps: 86111,
+    into: [
+      { dexId: 186, name: "Politoed" },
+      { dexId: 62, name: "Poliwrath" },
+    ] },
+  { dexId: 215, name: "Sneasel", region: "Johto", steps: 88889,
+    into: [
+      { dexId: 461, name: "Weavile" },
+      { dexId: 903, name: "Sneasler" },
+    ] },
+  { dexId: 281, name: "Kirlia", region: "Hoenn", steps: 91667,
+    into: [
+      { dexId: 282, name: "Gardevoir" },
+      { dexId: 475, name: "Gallade" },
+    ] },
+  { dexId: 133, name: "Eevee", region: "Kanto", steps: 94444,
+    into: [
+      { dexId: 134, name: "Vaporeon" },
+      { dexId: 135, name: "Jolteon" },
+      { dexId: 136, name: "Flareon" },
+      { dexId: 196, name: "Espeon" },
+      { dexId: 197, name: "Umbreon" },
+      { dexId: 470, name: "Leafeon" },
+      { dexId: 471, name: "Glaceon" },
+      { dexId: 700, name: "Sylveon" },
+    ] },
+  { dexId: 935, name: "Charcadet", region: "Paldea", steps: 97222,
+    into: [
+      { dexId: 936, name: "Armarouge" },
+      { dexId: 937, name: "Ceruledge" },
+    ] },
+  { dexId: 790, name: "Cosmoem", region: "Alola", steps: 100000,
+    into: [
+      { dexId: 791, name: "Solgaleo" },
+      { dexId: 792, name: "Lunala" },
+    ] },
+];
+
 const NONWILD_MILESTONES = [
   { steps: 10000, dexId: 872, name: 'Snom',        tier: 'common',  region: 'Paldea', method: 'NPC trade', where: 'Scarlet/Violet DLC: NPC trade in Cortondo' },
   { steps: 11154, dexId: 129, name: 'Magikarp',    tier: 'common',  region: 'Kanto', method: 'Purchased', where: 'Red/Blue: salesman on Route 4' },
@@ -5266,6 +5376,45 @@ export default function PokemonWalker({ onStop }) {
     setEvolving(null);
   };
 
+  // ─── Split evolution: pay the vault to choose which way it goes ──────
+  // Unlike handleEvolve, which always takes evolves_to[0], this one is told
+  // which species to become. The Pokémon is consumed, as any evolution is.
+  const handleSplitEvolve = async (cfg, choice) => {
+    if (evolving) return;
+    const poke = (appState.pokemon || []).find(p => Number(p.dexId) === cfg.dexId);
+    if (!poke) return;
+    if ((appState.stepVault || 0) < cfg.steps) return;
+    setEvolving(poke.uid);
+    try {
+      const [evolved, nextInfo] = await Promise.all([
+        fetchPokemonById(choice.dexId),
+        fetchEvoInfo(choice.dexId).catch(() => ({ next: null, hasPreEvo: true })),
+      ]);
+      setAppState(prev => {
+        // re-check against live state — the vault may have been spent meanwhile
+        if ((prev.stepVault || 0) < cfg.steps) return prev;
+        if (!prev.pokemon.some(p => p.uid === poke.uid)) return prev;
+        return {
+          ...prev,
+          stepVault: prev.stepVault - cfg.steps,
+          pokemon: prev.pokemon.map(p => p.uid === poke.uid
+            ? { ...p, dexId: evolved.dexId, name: evolved.name, sprite: evolved.sprite, types: evolved.types,
+                timesEvolved: (p.timesEvolved || 0) + 1, buddySteps: 0,
+                nextEvoDexId: nextInfo.next ?? null, hasPreEvo: true }
+            : p),
+          evolutionLog: [{ date: todayString(), from: poke.name, to: evolved.name, method: 'split' }, ...(prev.evolutionLog || [])],
+          caughtDex: [...new Set([...(prev.caughtDex || []), Number(poke.dexId), evolved.dexId])],
+          challengeLog: [{ date: todayString(), type: 'split', tier: null,
+            outcome: `Split evolution — ${poke.name} → ${evolved.name} · ${cfg.steps.toLocaleString()} vault steps` },
+            ...(prev.challengeLog || [])],
+        };
+      });
+      setDeltaFlash(`${poke.name} evolved into ${evolved.name}!`);
+      setTimeout(() => setDeltaFlash(null), 4000);
+    } catch { /* network — leave the vault alone */ }
+    setEvolving(null);
+  };
+
   // ─── Close all icon panels ───────────────────────────────────────────
   const closeAllPanels = () => {
     setShowVaultPanel(false);
@@ -8045,6 +8194,13 @@ export default function PokemonWalker({ onStop }) {
                                 <span className="vt-tab-name">Direct Pokémon</span>
                                 <span className="vt-tab-sub">a named Pokémon, by hand</span>
                               </button>
+                              <button
+                                className={`vt-tab${vaultTab === 'split' ? ' vt-tab-on' : ''}`}
+                                onClick={() => setVaultTab('split')}
+                              >
+                                <span className="vt-tab-name">Split Evolutions</span>
+                                <span className="vt-tab-sub">one Pokémon, more than one path</span>
+                              </button>
                             </div>
 
                             {vaultTab === 'ladder' && (
@@ -8099,6 +8255,64 @@ export default function PokemonWalker({ onStop }) {
                             </div>
                               </>
                             )}
+
+                            {vaultTab === 'split' && (() => {
+                              // one row per evolution option, not per Pokémon: 19 that
+                              // branch, 46 ways they can go
+                              const owned = appState.pokemon || [];
+                              const rows = SPLIT_EVOLUTIONS.flatMap(cfg => {
+                                const have = owned.filter(p => Number(p.dexId) === cfg.dexId).length;
+                                return cfg.into.map(choice => ({ cfg, choice, have }));
+                              });
+                              return (
+                                <div className="ms-section">
+                                  <table className="ms-table">
+                                    <thead>
+                                      <tr className="ms-thead-row">
+                                        <th className="ms-th ms-th-name">Pokémon</th>
+                                        <th className="ms-th">Region</th>
+                                        <th className="ms-th">Evolves into</th>
+                                        <th className="ms-th ms-th-right">Criteria</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {rows.map(({ cfg, choice, have }) => {
+                                        const inPC = have > 0;
+                                        const afford = vault >= cfg.steps;
+                                        const eligible = inPC && afford;
+                                        const busy = !!evolving && owned.some(p => p.uid === evolving && Number(p.dexId) === cfg.dexId);
+                                        return (
+                                          <tr
+                                            className={`ms-row${eligible ? ' ms-ready' : ' ms-locked'}`}
+                                            key={`${cfg.dexId}-${choice.dexId}`}
+                                          >
+                                            <td className="ms-td ms-td-name">
+                                              <div className="ms-name">{cfg.name}</div>
+                                              <div className="ms-team">{fmtFull(cfg.steps)} vault steps</div>
+                                            </td>
+                                            <td className="ms-td ms-td-region">{cfg.region}</td>
+                                            <td className="ms-td ms-td-reward">
+                                              <div className="ms-name">{choice.name}</div>
+                                            </td>
+                                            <td className="ms-td ms-td-action">
+                                              {!inPC
+                                                ? <span className="ms-need">Not in PC</span>
+                                                : !afford
+                                                  ? <span className="ms-need">{fmtFull(cfg.steps - vault)} short</span>
+                                                  : <button
+                                                      className="ms-claim-btn"
+                                                      disabled={!!evolving}
+                                                      onClick={() => handleSplitEvolve(cfg, choice)}
+                                                    >{busy ? '…' : 'Evolve'}</button>}
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              );
+                            })()}
 
                             {vaultTab === 'exchange' && (() => {
                               // one price list: the gift/trade/fossil Pokémon run 10K-96K and
