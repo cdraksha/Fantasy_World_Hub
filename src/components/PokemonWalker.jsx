@@ -903,7 +903,9 @@ const LEGENDARY_IDS = new Set([
   480,481,482,483,484,485,486,487,488,489,490,491,492,493,494,638,639,640,641,642,643,
   644,645,646,647,648,649,716,717,718,719,720,721,772,773,785,786,787,788,789,790,791,
   792,793,794,795,796,797,798,799,800,801,802,803,804,805,806,807,888,889,890,891,892,
-  893,894,895,896,897,898,1001,1002,1003,1004,1005,1006,1007,1008,1009,1010
+  893,894,895,896,897,898,
+  905,                                  // Enamorus — the fourth Force of Nature
+  1001,1002,1003,1004,1005,1006,1007,1008,1009,1010
 ]);
 
 const EPIC_IDS = new Set([
@@ -947,6 +949,41 @@ const RARE_IDS = new Set([
 ]);
 
 const COMMON_IDS = ALL_IDS.filter(id => !LEGENDARY_IDS.has(id) && !EPIC_IDS.has(id) && !RARE_IDS.has(id));
+
+// Which pool a Pokémon belongs to, by dexId — true whether or not it is owned,
+// so the Pokédex can name the tier of something you have never seen.
+function poolTierOf(dexId) {
+  const id = Number(dexId);
+  if (LEGENDARY_IDS.has(id)) return 'legendary';
+  if (EPIC_IDS.has(id)) return 'epic';
+  if (RARE_IDS.has(id)) return 'rare';
+  return 'common';
+}
+
+// ─── Shop: boosts ─────────────────────────────────────────────────────────
+// A boost is aimed at one Pokémon you do not own and sets the chance the next
+// pack of that tier gives you exactly it. Spent when the pack opens, hit or
+// miss. Legendaries have no boost — they do not come out of packs.
+const BOOST_GRADES = [
+  { key: 'boost', label: 'Boost',       pct: 25,  add: 0   },
+  { key: 'super', label: 'Super Boost', pct: 50,  add: 400 },
+  { key: 'ultra', label: 'Ultra Boost', pct: 75,  add: 650 },
+  { key: 'max',   label: 'Max Boost',   pct: 100, add: 900 },
+];
+const BOOST_TIERS = [
+  { tier: 'common', label: 'Common', base: 100  },
+  { tier: 'rare',   label: 'Rare',   base: 1500 },
+  { tier: 'epic',   label: 'Epic',   base: 3000 },
+];
+const SHOP_ITEMS = BOOST_TIERS.flatMap(t => BOOST_GRADES.map(g => ({
+  id: `${t.tier}:${g.key}`,
+  tier: t.tier,
+  grade: g.key,
+  name: `${t.label} ${g.label}`,
+  pct: g.pct,
+  steps: t.base + g.add,
+})));
+const shopItem = id => SHOP_ITEMS.find(i => i.id === id) || null;
 
 // All base-form starter Pokémon across all generations
 const STARTERS_POOL = [
@@ -1517,6 +1554,8 @@ function defaultState(steps) {
     novChallenge: { claimedReward: false, penaltyApplied: false },
     decChallenge: { claimedReward: false, penaltyApplied: false },
     runChallenge: initRunChallenge(),
+    boostInventory: {},            // itemId -> how many are owned, unaimed
+    activeBoosts: {},              // tier -> { dexId, grade } — one per tier
     weightGoal: { claimedReward: false },
     buddyFrozenUntil: null,
     sweets: initQuotaChallenge(),
@@ -1671,6 +1710,8 @@ function loadState() {
     if (!saved.novChallenge) saved.novChallenge = { claimedReward: false, penaltyApplied: false };
     if (!saved.decChallenge) saved.decChallenge = { claimedReward: false, penaltyApplied: false };
     if (!saved.runChallenge) saved.runChallenge = initRunChallenge();
+    if (!saved.boostInventory) saved.boostInventory = {};
+    if (!saved.activeBoosts) saved.activeBoosts = {};
     if (!saved.weightGoal) saved.weightGoal = { claimedReward: false };
     if (saved.buddyFrozenUntil === undefined) saved.buddyFrozenUntil = null;
     Object.keys(QUOTA_CHALLENGES).forEach(k => { if (!saved[k]) saved[k] = initQuotaChallenge(); });
@@ -3955,7 +3996,7 @@ function DayChallengeCard({ cfg, state, open, onToggle, onLog, onUndo, onClaim }
 
 // ─── Pack Opening Screen ──────────────────────────────────────────────────
 
-function PackOpeningScreen({ tier, isEgg, onClose, onCatch }) {
+function PackOpeningScreen({ tier, isEgg, onClose, onCatch, onBoostSpent }) {
   const [phase, setPhase] = useState('facedown'); // facedown | loading | result | error
   const [fetched, setFetched] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -3965,9 +4006,14 @@ function PackOpeningScreen({ tier, isEgg, onClose, onCatch }) {
     setPhase('loading');
     try {
       const ownedIds = window.__pw_owned_dex_ids__ || new Set();
+      // An aimed boost gets first refusal on this pack. Rolled once here so the
+      // result cannot change between the reveal and the catch. Eggs are exempt.
+      const boost = isEgg ? null : (window.__pw_active_boost__ || null);
+      const won = boost && Math.random() * 100 < boost.pct;
       const data = isEgg
         ? await fetchBaseFormPokemon(tier, ownedIds)
-        : await fetchPokemonById(pickFromPool(tier, ownedIds));
+        : await fetchPokemonById(won ? boost.dexId : pickFromPool(tier, ownedIds));
+      if (boost) onBoostSpent?.(won);     // spent either way, hit or miss
       setFetched(data);
       setPhase('result');
     } catch (e) {
@@ -4255,6 +4301,10 @@ export default function PokemonWalker({ onStop }) {
   const [showDexList, setShowDexList] = useState(false);
   const [pcTier, setPcTier] = useState(null);            // which PC box is open
   const [showPcAll, setShowPcAll] = useState(false);     // the whole PC in one list
+  const [boostTarget, setBoostTarget] = useState(null);  // dexId the boost picker is open for
+  const [boostPickFor, setBoostPickFor] = useState(null);     // itemId whose Pokédex is open
+  const [boostPickRegion, setBoostPickRegion] = useState('Kanto');
+  const [showItems, setShowItems] = useState(false);     // the Items box on the Pokémon tab
   const [pcSort, setPcSort] = useState('new');           // new | old | az
   const [dexUnlocks, setDexUnlocks] = useState([]);      // dexIds awaiting their fanfare
   const [showWeightGoalPanel, setShowWeightGoalPanel] = useState(false);
@@ -4356,8 +4406,29 @@ export default function PokemonWalker({ onStop }) {
     if (appState) {
       window.__pw_owned_dex_ids__ = new Set(appState.pokemon.map(p => p.dexId));
       window.__pw_all_pokemon__ = appState.pokemon;
+      const t = packOpening;
+      const aimed = t ? (appState.activeBoosts || {})[t] : null;
+      const item = aimed ? shopItem(`${t}:${aimed.grade}`) : null;
+      window.__pw_active_boost__ = item ? { dexId: aimed.dexId, pct: item.pct } : null;
     }
-  }, [appState]);
+  }, [appState, packOpening]);
+
+  // Spent when the pack is opened, whether or not it landed.
+  const handleBoostSpent = (won) => {
+    const tier = packOpening;
+    if (!tier) return;
+    setAppState(prev => {
+      const aimed = (prev.activeBoosts || {})[tier];
+      if (!aimed) return prev;
+      const next = { ...(prev.activeBoosts || {}) };
+      delete next[tier];
+      return { ...prev, activeBoosts: next };
+    });
+    if (!won) {
+      setDeltaFlash('The boost missed — item spent');
+      setTimeout(() => setDeltaFlash(null), 3500);
+    }
+  };
 
   // ─── Save file download / restore ───────────────────────────────────
   const handleDownloadSave = () => {
@@ -5374,6 +5445,63 @@ export default function PokemonWalker({ onStop }) {
       );
     } catch { /* silently fail */ }
     setEvolving(null);
+  };
+
+  // ─── Shop: buy a boost, aim it, and let a pack spend it ──────────────
+  const handleBuyBoost = (item) => {
+    setAppState(prev => {
+      // re-check against live state, not the render that drew the button
+      if ((prev.stepVault || 0) < item.steps) return prev;
+      return {
+        ...prev,
+        stepVault: prev.stepVault - item.steps,
+        boostInventory: { ...(prev.boostInventory || {}), [item.id]: ((prev.boostInventory || {})[item.id] || 0) + 1 },
+      };
+    });
+    setDeltaFlash(`${item.name} bought — aim it from the Pokédex`);
+    setTimeout(() => setDeltaFlash(null), 3500);
+  };
+
+  // Aiming moves the item out of the bag and into that tier's one slot. Whatever
+  // was aimed there goes back in the bag, so switching target costs nothing.
+  const handleAimBoost = (itemId, dexId) => {
+    const item = shopItem(itemId);
+    if (!item) return;
+    // the tier has to match, which also keeps legendaries out: no boost is sold
+    // for them, so none can ever be aimed at one
+    if (poolTierOf(dexId) !== item.tier) return;
+    setAppState(prev => {
+      const bag = { ...(prev.boostInventory || {}) };
+      if ((bag[itemId] || 0) < 1) return prev;
+      bag[itemId] -= 1;
+      if (bag[itemId] === 0) delete bag[itemId];
+      const was = (prev.activeBoosts || {})[item.tier];
+      if (was) {
+        const backId = `${item.tier}:${was.grade}`;
+        bag[backId] = (bag[backId] || 0) + 1;
+      }
+      return {
+        ...prev,
+        boostInventory: bag,
+        activeBoosts: { ...(prev.activeBoosts || {}), [item.tier]: { dexId: Number(dexId), grade: item.grade } },
+      };
+    });
+    setBoostTarget(null);
+  };
+
+  const handleUnaimBoost = (tier) => {
+    setAppState(prev => {
+      const was = (prev.activeBoosts || {})[tier];
+      if (!was) return prev;
+      const backId = `${tier}:${was.grade}`;
+      const next = { ...(prev.activeBoosts || {}) };
+      delete next[tier];
+      return {
+        ...prev,
+        boostInventory: { ...(prev.boostInventory || {}), [backId]: ((prev.boostInventory || {})[backId] || 0) + 1 },
+        activeBoosts: next,
+      };
+    });
   };
 
   // ─── Split evolution: pay the vault to choose which way it goes ──────
@@ -7038,6 +7166,7 @@ export default function PokemonWalker({ onStop }) {
           isEgg={!!eggOpening}
           onClose={() => { setPackOpening(null); setEggOpening(null); }}
           onCatch={handleCatch}
+          onBoostSpent={handleBoostSpent}
         />
       </div>
     );
@@ -7409,6 +7538,116 @@ export default function PokemonWalker({ onStop }) {
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        );
+      })()}
+      {boostPickFor && (() => {
+        const item = shopItem(boostPickFor);
+        if (!item) return null;
+        const regions = [
+          { name: 'Kanto', min: 1, max: 151 }, { name: 'Johto', min: 152, max: 251 },
+          { name: 'Hoenn', min: 252, max: 386 }, { name: 'Sinnoh', min: 387, max: 493 },
+          { name: 'Unova', min: 494, max: 649 }, { name: 'Kalos', min: 650, max: 721 },
+          { name: 'Alola', min: 722, max: 809 }, { name: 'Galar', min: 810, max: 905 },
+          { name: 'Paldea', min: 906, max: 1010 },
+        ];
+        const reg = regions.find(r => r.name === boostPickRegion) || regions[0];
+        const ids = Array.from({ length: reg.max - reg.min + 1 }, (_, i) => reg.min + i);
+        const eligibleHere = ids.filter(id => poolTierOf(id) === item.tier).length;
+        const owned = new Set((appState.pokemon || []).map(p => Number(p.dexId)));
+        const meta = BUDDY_TIERS.find(t => t.key === item.tier);
+        return (
+          <div className="pw-popup-overlay" onClick={() => setBoostPickFor(null)}>
+            <div className="evo-modal" onClick={e => e.stopPropagation()}>
+              <div className="evo-header">
+                <span className="evo-title">{item.name}</span>
+                <span className="evo-count" style={{ color: meta?.color }}>{item.pct}%</span>
+                <button className="evo-close" onClick={() => setBoostPickFor(null)}>✕</button>
+              </div>
+              <div className="sh-filter pcsort">
+                <select
+                  className="wg-select sh-month"
+                  value={boostPickRegion}
+                  onChange={e => setBoostPickRegion(e.target.value)}
+                >
+                  {regions.map(r => <option key={r.name} value={r.name}>{r.name}</option>)}
+                </select>
+                <span className="sh-filter-sum">{eligibleHere} eligible here</span>
+              </div>
+              <div className="evo-list">
+                <div className="pkdex-list">
+                  {ids.map(id => {
+                    const pool = poolTierOf(id);
+                    const ok = pool === item.tier;
+                    const have = owned.has(id);
+                    const tmeta = BUDDY_TIERS.find(t => t.key === pool);
+                    const Row = ok ? 'button' : 'div';
+                    return (
+                      <Row
+                        key={id}
+                        className={`pkdex-row${have ? '' : ' pkdex-row-miss'}${ok ? ' pkdex-row-aimable' : ' pkdex-row-no'}`}
+                        onClick={ok ? () => { handleAimBoost(item.id, id); setBoostPickFor(null); } : undefined}
+                      >
+                        <span className="pkdex-no">{String(id).padStart(4, '0')}</span>
+                        <span className="pkdex-sprite">
+                          {have && <img src={pokemonSpriteUrl(id)} alt="" loading="lazy" />}
+                        </span>
+                        <span className="pkdex-name">{dexNames[id] || '———'}</span>
+                        {have && <span className="pkdex-ball" title="Caught" />}
+                        {ok
+                          ? <span className="pkdex-tier" style={{ color: tmeta.color, background: tmeta.bg }}>{tmeta.label}</span>
+                          : <span className="pkdex-tier pkdex-tier-no">Ineligible</span>}
+                      </Row>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      {boostTarget !== null && (() => {
+        const tier = poolTierOf(boostTarget);
+        const bag = appState.boostInventory || {};
+        const mine = SHOP_ITEMS.filter(i => i.tier === tier && (bag[i.id] || 0) > 0);
+        const aimed = (appState.activeBoosts || {})[tier];
+        const name = dexNames[boostTarget] || `#${boostTarget}`;
+        const meta = BUDDY_TIERS.find(t => t.key === tier);
+        return (
+          <div className="pw-popup-overlay" onClick={() => setBoostTarget(null)}>
+            <div className="evo-modal dexnew-modal" onClick={e => e.stopPropagation()}>
+              <div className="evo-header">
+                <span className="evo-title">Aim a boost</span>
+                <button className="evo-close" onClick={() => setBoostTarget(null)}>✕</button>
+              </div>
+              <div className="dexnew-body">
+                <img className="pw-popup-sprite dexnew-sprite" src={pokemonSpriteUrl(boostTarget)} alt="" />
+                <div className="dexnew-name">{name}</div>
+                <div className="dexnew-line" style={{ color: meta?.color }}>{meta?.label} pack</div>
+                {mine.length === 0 ? (
+                  <div className="sh-empty">
+                    No {tier} boosts in the bag — buy one from the Shop in Packs &amp; Vault.
+                  </div>
+                ) : (
+                  <div className="bst-list">
+                    {mine.map(i => (
+                      <button key={i.id} className="bst-pick" onClick={() => handleAimBoost(i.id, boostTarget)}>
+                        <span className="bst-pick-name">{i.name}</span>
+                        <span className="bst-pick-pct">{i.pct}%</span>
+                        <span className="bst-pick-n">×{bag[i.id]}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {aimed && (
+                  <div className="dexnew-line dexnew-line-sub">
+                    {Number(aimed.dexId) === boostTarget
+                      ? 'Aimed here now'
+                      : `Currently aimed at ${dexNames[aimed.dexId] || `#${aimed.dexId}`} — picking here moves it`}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         );
@@ -8201,6 +8440,13 @@ export default function PokemonWalker({ onStop }) {
                                 <span className="vt-tab-name">Split Evolutions</span>
                                 <span className="vt-tab-sub">one Pokémon, more than one path</span>
                               </button>
+                              <button
+                                className={`vt-tab${vaultTab === 'shop' ? ' vt-tab-on' : ''}`}
+                                onClick={() => setVaultTab('shop')}
+                              >
+                                <span className="vt-tab-name">Shop</span>
+                                <span className="vt-tab-sub">boosts — aim a pack at one Pokémon</span>
+                              </button>
                             </div>
 
                             {vaultTab === 'ladder' && (
@@ -8255,6 +8501,45 @@ export default function PokemonWalker({ onStop }) {
                             </div>
                               </>
                             )}
+
+                            {vaultTab === 'shop' && (() => {
+                              const bag = appState.boostInventory || {};
+                              return (
+                                <div className="ms-section">
+                                  <table className="ms-table">
+                                    <thead>
+                                      <tr className="ms-thead-row">
+                                        <th className="ms-th ms-th-name">Item</th>
+                                        <th className="ms-th ms-th-right">Steps</th>
+                                        <th className="ms-th ms-th-right">Owned</th>
+                                        <th className="ms-th ms-th-right"></th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {SHOP_ITEMS.map(item => {
+                                        const afford = vault >= item.steps;
+                                        const owned = bag[item.id] || 0;
+                                        return (
+                                          <tr className={`ms-row${afford ? ' ms-ready' : ' ms-locked'}`} key={item.id}>
+                                            <td className="ms-td ms-td-name">
+                                              <div className="ms-name">{item.name}</div>
+                                              <div className="ms-team">{item.pct}% chance on a {item.tier} pack</div>
+                                            </td>
+                                            <td className="ms-td ms-td-steps">{fmtFull(item.steps)}</td>
+                                            <td className="ms-td ms-td-steps">{owned || '—'}</td>
+                                            <td className="ms-td ms-td-action">
+                                              {afford
+                                                ? <button className="ms-claim-btn" onClick={() => handleBuyBoost(item)}>Buy</button>
+                                                : <span className="ms-need">{fmtFull(item.steps - vault)} short</span>}
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              );
+                            })()}
 
                             {vaultTab === 'split' && (() => {
                               // one row per evolution option, not per Pokémon: 19 that
@@ -8445,21 +8730,36 @@ export default function PokemonWalker({ onStop }) {
                                 <div className="pkdex-list">
                                   {Array.from({ length: region.max - region.min + 1 }, (_, i) => region.min + i).map(id => {
                                     const have = uniqueDex.has(id);
-                                    const tier = pokedexTierByDexId[id];
-                                    const meta = BUDDY_TIERS.find(t => t.key === tier);
+                                    // the pool decides the tier whether or not it is owned, so
+                                    // a blank row still says which boost would reach it
+                                    const pool = poolTierOf(id);
+                                    const meta = BUDDY_TIERS.find(t => t.key === pool);
+                                    const aimed = (appState.activeBoosts || {})[pool];
+                                    const isAimed = aimed && Number(aimed.dexId) === id;
+                                    // legendaries never come out of a pack, so nothing can aim at one
+                                    const canAim = pool !== 'legendary';
+                                    const Row = canAim ? 'button' : 'div';
                                     return (
-                                      <div className={`pkdex-row${have ? '' : ' pkdex-row-miss'}`} key={id}>
+                                      <Row
+                                        className={`pkdex-row${have ? '' : ' pkdex-row-miss'}${canAim ? ' pkdex-row-aimable' : ''}${isAimed ? ' pkdex-row-aimed' : ''}`}
+                                        key={id}
+                                        onClick={canAim ? () => setBoostTarget(id) : undefined}
+                                      >
                                         <span className="pkdex-no">{String(id).padStart(4, '0')}</span>
                                         <span className="pkdex-sprite">
                                           {have && <img src={pokemonSpriteUrl(id)} alt="" loading="lazy" />}
                                         </span>
                                         <span className="pkdex-name">
-                                          {have ? (dexNames[id] || '…') : '———'}
+                                          {have ? (dexNames[id] || '…') : (dexNames[id] || '———')}
                                         </span>
-                                        {have && meta && (
-                                          <span className="pkdex-tier" style={{ background: meta.color }}>{meta.label[0]}</span>
+                                        {have && <span className="pkdex-ball" title="Caught" />}
+                                        {isAimed && <span className="pkdex-aimed-tag">aimed</span>}
+                                        {meta && (
+                                          <span className="pkdex-tier" style={{ color: meta.color, background: meta.bg }}>
+                                            {meta.label}
+                                          </span>
                                         )}
-                                      </div>
+                                      </Row>
                                     );
                                   })}
                                 </div>
@@ -8474,6 +8774,61 @@ export default function PokemonWalker({ onStop }) {
                             <span className="pkbox-n">{(appState.evolutionLog || []).length}</span>
                             <span className="pkbox-arrow">›</span>
                           </button>
+
+                          {/* ── Items: boosts, and what each is aimed at ── */}
+                          {(() => {
+                            const bag = appState.boostInventory || {};
+                            const active = appState.activeBoosts || {};
+                            const inBag = SHOP_ITEMS.filter(i => (bag[i.id] || 0) > 0);
+                            const aimed = Object.entries(active)
+                              .map(([tier, a]) => ({ tier, a, item: shopItem(`${tier}:${a.grade}`) }))
+                              .filter(x => x.item);
+                            const total = inBag.reduce((n2, i) => n2 + bag[i.id], 0) + aimed.length;
+                            return (
+                              <div className="pkbox">
+                                <button className="pkbox-head pkbox-head-btn" onClick={() => setShowItems(v => !v)}>
+                                  <span className="pkbox-dot" />
+                                  <span className="pkbox-title">Items</span>
+                                  <span className="pkbox-count">{total}<i> held</i></span>
+                                  <span className="log-section-chevron">{showItems ? '▲' : '▼'}</span>
+                                </button>
+                                {showItems && (
+                                  <div className="pkbox-body">
+                                    {total === 0 ? (
+                                      <div className="sh-empty">Nothing yet — boosts are bought in the Shop, under Packs &amp; Vault.</div>
+                                    ) : (
+                                      <>
+                                        {aimed.map(({ tier, a, item }) => (
+                                          <div className="itm-row itm-row-on" key={`aim-${tier}`}>
+                                            <img src={pokemonSpriteUrl(a.dexId)} alt="" loading="lazy" />
+                                            <span className="itm-name">
+                                              {item.name}
+                                              <i>aimed at {dexNames[a.dexId] || `#${a.dexId}`} · {item.pct}%</i>
+                                            </span>
+                                            <button className="itm-unaim" onClick={() => handleUnaimBoost(tier)}>Unaim</button>
+                                          </div>
+                                        ))}
+                                        {inBag.map(i => (
+                                          <button
+                                            className="itm-row itm-row-btn"
+                                            key={i.id}
+                                            onClick={() => { setBoostPickFor(i.id); setBoostPickRegion('Kanto'); }}
+                                          >
+                                            <span className="itm-name">
+                                              {i.name}
+                                              <i>{i.pct}% on a {i.tier} pack — tap to choose a Pokémon</i>
+                                            </span>
+                                            <span className="itm-n">×{bag[i.id]}</span>
+                                            <span className="dexd-chev">›</span>
+                                          </button>
+                                        ))}
+                                      </>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
 
                           {/* ── PC: where a Pokémon can actually be acted on ── */}
                           <div className="pkbox">
