@@ -7390,6 +7390,19 @@
 
 /* the log's filter bar, inside a popup that has no padding of its own */
 .pcsort { margin: 0; padding: 8px 10px 2px; flex-shrink: 0; }
+.pcsort-sum { padding-top: 4px; padding-bottom: 0; }
+.pc-search { flex: 1; font-size: 10px; }
+.pc-search:focus { border-color: #FFCB05; }
+.pc-search-x {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  cursor: pointer;
+  font-size: 10px;
+  color: #a39c8d;
+}
+.pc-search-x:hover { color: #1a1a2e; }
 .dexnew-chip-tag { margin-top: 1px; font-size: 6px; }
 /* a challenge with more than one rule gets one line each */
 .dcf-rule-line { display: block; }

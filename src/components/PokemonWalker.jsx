@@ -4314,6 +4314,7 @@ export default function PokemonWalker({ onStop }) {
   const [boostPickRegion, setBoostPickRegion] = useState('Kanto');
   const [showItems, setShowItems] = useState(false);     // the Items box on the Pokémon tab
   const [pcSort, setPcSort] = useState('new');           // new | old | az
+  const [pcQuery, setPcQuery] = useState('');            // PC search box
   const [dexUnlocks, setDexUnlocks] = useState([]);      // dexIds awaiting their fanfare
   const [showWeightGoalPanel, setShowWeightGoalPanel] = useState(false);
   const [buddySwapOpen, setBuddySwapOpen] = useState(false);
@@ -7669,8 +7670,13 @@ export default function PokemonWalker({ onStop }) {
         );
         // the array's own order is the order they arrived, which is the tie-break
         // when a day brought several at once
+        const q = pcQuery.trim().toLowerCase();
         const rows = (appState.pokemon || [])
           .map((p, i) => ({ p, i }))
+          // name or dex number, so "char" and "004" both find Charmander
+          .filter(({ p }) => !q
+            || String(p.name || '').toLowerCase().includes(q)
+            || String(p.dexId).padStart(4, '0').includes(q))
           .sort((a, b) => {
             const da = String(a.p.caughtDate || ''), db = String(b.p.caughtDate || '');
             if (pcSort === 'az') return String(a.p.name).localeCompare(String(b.p.name)) || db.localeCompare(da);
@@ -7682,25 +7688,39 @@ export default function PokemonWalker({ onStop }) {
           });
         const species = new Set(rows.map(r => Number(r.p.dexId))).size;
         return (
-          <div className="pw-popup-overlay" onClick={() => setShowPcAll(false)}>
+          <div className="pw-popup-overlay" onClick={() => { setShowPcAll(false); setPcQuery(''); }}>
             <div className="evo-modal" onClick={e => e.stopPropagation()}>
               <div className="evo-header">
                 <span className="evo-title">PC</span>
                 <span className="evo-count">{rows.length}</span>
-                <button className="evo-close" onClick={() => setShowPcAll(false)}>✕</button>
+                <button className="evo-close" onClick={() => { setShowPcAll(false); setPcQuery(''); }}>✕</button>
               </div>
               <div className="sh-filter pcsort">
+                <input
+                  className="rz-input pc-search"
+                  type="text"
+                  value={pcQuery}
+                  placeholder="Search…"
+                  onChange={e => setPcQuery(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Escape') setPcQuery(''); }}
+                  autoFocus
+                />
+                {pcQuery && (
+                  <button className="pc-search-x" onClick={() => setPcQuery('')} title="Clear">✕</button>
+                )}
                 <select className="wg-select sh-month" value={pcSort} onChange={e => setPcSort(e.target.value)}>
                   <option value="new">Newest first</option>
                   <option value="old">Oldest first</option>
                   <option value="az">A–Z</option>
                 </select>
+              </div>
+              <div className="sh-filter pcsort pcsort-sum">
                 <span className="sh-filter-sum">
-                  {rows.length} stored · {species} species
+                  {q ? `${rows.length} match${rows.length === 1 ? '' : 'es'}` : `${rows.length} stored · ${species} species`}
                 </span>
               </div>
               {rows.length === 0 ? (
-                <div className="sh-empty">Nothing stored yet.</div>
+                <div className="sh-empty">{q ? `Nothing matching “${pcQuery}”.` : 'Nothing stored yet.'}</div>
               ) : (
                 <div className="evo-list">
                   {rows.map(({ p }) => {
