@@ -3106,9 +3106,10 @@ function monthBadgeStatus(state, month, cfg, todayDate) {
     month, total, clear, big, miss, lowest, inProgress, bigChances,
     goal: cfg.everyDay ? total : cfg.need,
     bigOk, bodyOk,
-    // a count badge lands the moment the count is reached; an every-day one
-    // cannot be judged until the month is walked out
-    done: (cfg.everyDay ? !inProgress : true) && bodyOk && bigOk,
+    // Both kinds land the moment they are met. An every-day badge needs every
+    // day of the month clear, which cannot happen before the last day — so
+    // waiting for the month to tick over only delayed a badge already earned.
+    done: bodyOk && bigOk,
     alive: (cfg.everyDay ? !miss : true) && bigAlive,
   };
 }
