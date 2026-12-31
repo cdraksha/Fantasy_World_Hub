@@ -7026,6 +7026,9 @@
 /* wrong tier for the boost being aimed — shown, but not a choice */
 .pkdex-row-no { opacity: 0.4; }
 .pkdex-tier-no { color: #a39c8d; background: #f1eee8; }
+/* inside a popup the modal already scrolls — a second scroller nested in it
+   capped the list at 400px and gave two scrollbars */
+.pkdex-list-plain { margin-top: 0; max-height: none; overflow: visible; }
 .itm-row-btn { width: 100%; cursor: pointer; text-align: left; font: inherit; }
 .itm-row-btn:hover { border-color: #FFCB05; background: #fffdf3; }
 /* PC boxes */

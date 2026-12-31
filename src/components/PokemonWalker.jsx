@@ -1555,7 +1555,7 @@ function defaultState(steps) {
     decChallenge: { claimedReward: false, penaltyApplied: false },
     runChallenge: initRunChallenge(),
     boostInventory: {},            // itemId -> how many are owned, unaimed
-    activeBoosts: {},              // tier -> { dexId, grade } — one per tier
+    activeBoosts: [],              // [{ tier, dexId, grade }] — aim as many as you own
     weightGoal: { claimedReward: false },
     buddyFrozenUntil: null,
     sweets: initQuotaChallenge(),
@@ -1711,7 +1711,14 @@ function loadState() {
     if (!saved.decChallenge) saved.decChallenge = { claimedReward: false, penaltyApplied: false };
     if (!saved.runChallenge) saved.runChallenge = initRunChallenge();
     if (!saved.boostInventory) saved.boostInventory = {};
-    if (!saved.activeBoosts) saved.activeBoosts = {};
+    if (!saved.activeBoosts) saved.activeBoosts = [];
+    // was one slot per tier, keyed by tier; now a list, so four boosts can sit
+    // on four different Pokémon
+    if (!Array.isArray(saved.activeBoosts)) {
+      saved.activeBoosts = Object.entries(saved.activeBoosts)
+        .filter(([, a]) => a && a.dexId)
+        .map(([tier, a]) => ({ tier, dexId: Number(a.dexId), grade: a.grade }));
+    }
     if (!saved.weightGoal) saved.weightGoal = { claimedReward: false };
     if (saved.buddyFrozenUntil === undefined) saved.buddyFrozenUntil = null;
     Object.keys(QUOTA_CHALLENGES).forEach(k => { if (!saved[k]) saved[k] = initQuotaChallenge(); });
@@ -4407,23 +4414,24 @@ export default function PokemonWalker({ onStop }) {
       window.__pw_owned_dex_ids__ = new Set(appState.pokemon.map(p => p.dexId));
       window.__pw_all_pokemon__ = appState.pokemon;
       const t = packOpening;
-      const aimed = t ? (appState.activeBoosts || {})[t] : null;
-      const item = aimed ? shopItem(`${t}:${aimed.grade}`) : null;
-      window.__pw_active_boost__ = item ? { dexId: aimed.dexId, pct: item.pct } : null;
+      // one pack spends one boost — the best one aimed at this tier, so the
+      // others stay put for the packs after it
+      const best = !t ? null : (appState.activeBoosts || [])
+        .filter(a => a.tier === t)
+        .map(a => ({ ...a, pct: shopItem(`${a.tier}:${a.grade}`)?.pct || 0 }))
+        .sort((a, b) => b.pct - a.pct)[0] || null;
+      window.__pw_active_boost__ = best ? { dexId: Number(best.dexId), pct: best.pct } : null;
     }
   }, [appState, packOpening]);
 
   // Spent when the pack is opened, whether or not it landed.
   const handleBoostSpent = (won) => {
-    const tier = packOpening;
-    if (!tier) return;
-    setAppState(prev => {
-      const aimed = (prev.activeBoosts || {})[tier];
-      if (!aimed) return prev;
-      const next = { ...(prev.activeBoosts || {}) };
-      delete next[tier];
-      return { ...prev, activeBoosts: next };
-    });
+    const spentOn = window.__pw_active_boost__?.dexId;
+    if (!spentOn) return;
+    setAppState(prev => ({
+      ...prev,
+      activeBoosts: (prev.activeBoosts || []).filter(a => Number(a.dexId) !== Number(spentOn)),
+    }));
     if (!won) {
       setDeltaFlash('The boost missed — item spent');
       setTimeout(() => setDeltaFlash(null), 3500);
@@ -5462,44 +5470,46 @@ export default function PokemonWalker({ onStop }) {
     setTimeout(() => setDeltaFlash(null), 3500);
   };
 
-  // Aiming moves the item out of the bag and into that tier's one slot. Whatever
-  // was aimed there goes back in the bag, so switching target costs nothing.
+  // Aiming moves the item out of the bag onto a Pokémon. Any number can be
+  // aimed at once; a second boost on the same Pokémon replaces the first and
+  // returns it to the bag, so nothing is ever lost by changing your mind.
   const handleAimBoost = (itemId, dexId) => {
     const item = shopItem(itemId);
     if (!item) return;
     // the tier has to match, which also keeps legendaries out: no boost is sold
     // for them, so none can ever be aimed at one
     if (poolTierOf(dexId) !== item.tier) return;
+    const id = Number(dexId);
     setAppState(prev => {
       const bag = { ...(prev.boostInventory || {}) };
       if ((bag[itemId] || 0) < 1) return prev;
       bag[itemId] -= 1;
       if (bag[itemId] === 0) delete bag[itemId];
-      const was = (prev.activeBoosts || {})[item.tier];
-      if (was) {
-        const backId = `${item.tier}:${was.grade}`;
+      const aims = (prev.activeBoosts || []).filter(a => {
+        if (Number(a.dexId) !== id) return true;
+        const backId = `${a.tier}:${a.grade}`;
         bag[backId] = (bag[backId] || 0) + 1;
-      }
+        return false;
+      });
       return {
         ...prev,
         boostInventory: bag,
-        activeBoosts: { ...(prev.activeBoosts || {}), [item.tier]: { dexId: Number(dexId), grade: item.grade } },
+        activeBoosts: [...aims, { tier: item.tier, dexId: id, grade: item.grade }],
       };
     });
     setBoostTarget(null);
   };
 
-  const handleUnaimBoost = (tier) => {
+  const handleUnaimBoost = (dexId) => {
+    const id = Number(dexId);
     setAppState(prev => {
-      const was = (prev.activeBoosts || {})[tier];
+      const was = (prev.activeBoosts || []).find(a => Number(a.dexId) === id);
       if (!was) return prev;
-      const backId = `${tier}:${was.grade}`;
-      const next = { ...(prev.activeBoosts || {}) };
-      delete next[tier];
+      const backId = `${was.tier}:${was.grade}`;
       return {
         ...prev,
         boostInventory: { ...(prev.boostInventory || {}), [backId]: ((prev.boostInventory || {})[backId] || 0) + 1 },
-        activeBoosts: next,
+        activeBoosts: (prev.activeBoosts || []).filter(a => Number(a.dexId) !== id),
       };
     });
   };
@@ -7576,7 +7586,7 @@ export default function PokemonWalker({ onStop }) {
                 <span className="sh-filter-sum">{eligibleHere} eligible here</span>
               </div>
               <div className="evo-list">
-                <div className="pkdex-list">
+                <div className="pkdex-list pkdex-list-plain">
                   {ids.map(id => {
                     const pool = poolTierOf(id);
                     const ok = pool === item.tier;
@@ -7611,7 +7621,7 @@ export default function PokemonWalker({ onStop }) {
         const tier = poolTierOf(boostTarget);
         const bag = appState.boostInventory || {};
         const mine = SHOP_ITEMS.filter(i => i.tier === tier && (bag[i.id] || 0) > 0);
-        const aimed = (appState.activeBoosts || {})[tier];
+        const aimed = (appState.activeBoosts || []).find(a => Number(a.dexId) === boostTarget);
         const name = dexNames[boostTarget] || `#${boostTarget}`;
         const meta = BUDDY_TIERS.find(t => t.key === tier);
         return (
@@ -7642,9 +7652,7 @@ export default function PokemonWalker({ onStop }) {
                 )}
                 {aimed && (
                   <div className="dexnew-line dexnew-line-sub">
-                    {Number(aimed.dexId) === boostTarget
-                      ? 'Aimed here now'
-                      : `Currently aimed at ${dexNames[aimed.dexId] || `#${aimed.dexId}`} — picking here moves it`}
+                    {shopItem(`${aimed.tier}:${aimed.grade}`)?.name} already aimed here — picking replaces it
                   </div>
                 )}
               </div>
@@ -8734,8 +8742,7 @@ export default function PokemonWalker({ onStop }) {
                                     // a blank row still says which boost would reach it
                                     const pool = poolTierOf(id);
                                     const meta = BUDDY_TIERS.find(t => t.key === pool);
-                                    const aimed = (appState.activeBoosts || {})[pool];
-                                    const isAimed = aimed && Number(aimed.dexId) === id;
+                                    const isAimed = (appState.activeBoosts || []).some(a => Number(a.dexId) === id);
                                     // legendaries never come out of a pack, so nothing can aim at one
                                     const canAim = pool !== 'legendary';
                                     const Row = canAim ? 'button' : 'div';
@@ -8778,11 +8785,11 @@ export default function PokemonWalker({ onStop }) {
                           {/* ── Items: boosts, and what each is aimed at ── */}
                           {(() => {
                             const bag = appState.boostInventory || {};
-                            const active = appState.activeBoosts || {};
                             const inBag = SHOP_ITEMS.filter(i => (bag[i.id] || 0) > 0);
-                            const aimed = Object.entries(active)
-                              .map(([tier, a]) => ({ tier, a, item: shopItem(`${tier}:${a.grade}`) }))
-                              .filter(x => x.item);
+                            const aimed = (appState.activeBoosts || [])
+                              .map(a => ({ a, item: shopItem(`${a.tier}:${a.grade}`) }))
+                              .filter(x => x.item)
+                              .sort((x, y) => y.item.pct - x.item.pct);
                             const total = inBag.reduce((n2, i) => n2 + bag[i.id], 0) + aimed.length;
                             return (
                               <div className="pkbox">
@@ -8798,14 +8805,14 @@ export default function PokemonWalker({ onStop }) {
                                       <div className="sh-empty">Nothing yet — boosts are bought in the Shop, under Packs &amp; Vault.</div>
                                     ) : (
                                       <>
-                                        {aimed.map(({ tier, a, item }) => (
-                                          <div className="itm-row itm-row-on" key={`aim-${tier}`}>
+                                        {aimed.map(({ a, item }) => (
+                                          <div className="itm-row itm-row-on" key={`aim-${a.dexId}`}>
                                             <img src={pokemonSpriteUrl(a.dexId)} alt="" loading="lazy" />
                                             <span className="itm-name">
                                               {item.name}
                                               <i>aimed at {dexNames[a.dexId] || `#${a.dexId}`} · {item.pct}%</i>
                                             </span>
-                                            <button className="itm-unaim" onClick={() => handleUnaimBoost(tier)}>Unaim</button>
+                                            <button className="itm-unaim" onClick={() => handleUnaimBoost(a.dexId)}>Unaim</button>
                                           </div>
                                         ))}
                                         {inBag.map(i => (
